@@ -1,0 +1,125 @@
+---
+title: Android Support (alpha)
+description: Building and running nono on Android and Android Automotive — kernel requirements, what works, and known limitations
+---
+
+<Warning>
+Android support is **alpha**. Sandbox enforcement has been tested on the Android 16.1 and Android Automotive 16.1 arm64 emulators with a Landlock-enabled kernel, running nono from `adb shell`. On the stock Android 16.1 and Automotive 16.1 emulator kernels, which lack Landlock, nono was verified to refuse to start. It has not been tested on physical devices or inside Android apps.
+</Warning>
+
+Android runs the Linux kernel, so nono uses the same Landlock and seccomp enforcement as on Linux. nono builds as a native Android binary (`aarch64-linux-android`), and at runtime Android is treated as the `linux` platform for profiles and `when` predicates. Policy groups marked `linux` apply on Android too, along with Android-only groups (see [Android system paths](#android-system-paths)).
+
+## Kernel requirement: Landlock
+
+nono needs a kernel built with `CONFIG_SECURITY_LANDLOCK=y`. Landlock cannot be enabled at runtime; it is decided when the kernel is built. Devices that launched with Android 12 or later on kernel 5.10 or newer generally run Google's Generic Kernel Image (GKI), so availability depends on which GKI release they ship. Older devices run vendor kernels, where it depends on the vendor's configuration. The same GKI kernel is used for phones and Android Automotive:
+
+| Kernel | Where | Landlock |
+|--------|-------|----------|
+| `6.12.38-android16-5` | Android 16.1 and Android Automotive 16.1 emulator system images (SDK `android-36.1`) | Not built in |
+| `6.12.97-android16-7` | `android16-6.12` GKI, ci.android.com build `17152927` | Enabled (ABI V8) |
+
+In both kernels `CONFIG_LSM` already lists `landlock` first, so a kernel built with `CONFIG_SECURITY_LANDLOCK=y` activates it without boot parameters.
+
+Check a device with:
+
+```bash
+adb shell 'zcat /proc/config.gz | grep LANDLOCK'
+# after pushing nono (see Running below):
+adb shell /data/local/tmp/nono setup --check-only
+```
+
+Without Landlock, nono refuses to start rather than running the command unsandboxed.
+
+## Building
+
+Requirements: the Android NDK and [cargo-ndk](https://github.com/bbqsrc/cargo-ndk).
+
+```bash
+rustup target add aarch64-linux-android
+cargo install cargo-ndk
+export ANDROID_HOME=$HOME/Library/Android/sdk   # macOS default; usually ~/Android/Sdk on Linux
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/<version>
+
+make build-android
+# equivalent to: cargo ndk -t arm64-v8a -P 30 build --release -p nono-cli
+```
+
+The binary is written to `target/aarch64-linux-android/release/nono`. The minimum supported API level is 30 (Android 11).
+
+## Running
+
+```bash
+adb push target/aarch64-linux-android/release/nono /data/local/tmp/nono
+adb shell
+mkdir -p /data/local/tmp/work /data/local/tmp/home /data/local/tmp/tmp
+export HOME=/data/local/tmp/home TMPDIR=/data/local/tmp/tmp
+cd /data/local/tmp/work
+/data/local/tmp/nono run --allow /data/local/tmp/work -- sh -c 'echo hello > hello.txt'
+```
+
+Run nono from inside the directory you grant. Otherwise nono offers to share the current directory, and accepting from `/data/local/tmp` would expose all of it.
+
+Set `TMPDIR` explicitly. `adb shell` defaults it to `/data/local/tmp`, and the `system_write_linux` group grants write access to `$TMPDIR`, so without the export the whole of `/data/local/tmp` (including the nono binary) is writable from inside the sandbox.
+
+`HOME` and `TMPDIR` should be sibling directories rather than nested, for the same reason as on Linux: Landlock cannot enforce a deny rule beneath an allowed parent.
+
+### Android system paths
+
+The `system_read_android` policy group (platform `android`, included in the `default` profile) grants read access to what Android binaries need to start:
+
+- `/system`, `/system_ext`, `/product`, `/vendor` — system partitions
+- `/apex` — runtime libraries, including bionic and the dynamic linker
+- `/linkerconfig/ld.config.txt` — dynamic linker configuration. Only this file is granted: SELinux denies the `shell` domain `getattr` on the `/linkerconfig` directory itself, so nono cannot resolve it as a grant path. Binaries that live inside an APEX read `/linkerconfig/<apex>/ld.config.txt` instead and need `--read-file` for that file.
+- `/dev/__properties__` — system properties (`getprop`)
+
+Groups with `"platform": "android"` apply only on Android. `linux` groups also apply on Android; paths that do not exist there are skipped.
+
+## Testing on an emulator
+
+The Android 16.1 emulator images ship a kernel without Landlock. `scripts/android-landlock-emulator.py` downloads Google's prebuilt `android16-6.12` virtual-device kernel (build `17152927` by default, Landlock enabled) and repacks the system image's ramdisk with the matching kernel modules:
+
+```bash
+scripts/android-landlock-emulator.py \
+    --system-image $ANDROID_HOME/system-images/android-36.1/android-automotive/arm64-v8a \
+    --out ./android-kernel
+
+emulator -avd <avd-name> -no-snapshot \
+    -kernel ./android-kernel/Image -ramdisk ./android-kernel/ramdisk-landlock.img
+```
+
+`<avd-name>` must be an AVD created from the same system image passed to `--system-image`. For the phone image, pass `--system-image .../android-36.1/google_apis/arm64-v8a` instead. Phone and Automotive images use the same kernel, so the same build works for both. The script needs `python3`, `curl` and the `lz4` CLI. Pass `--build-id latest` to use the newest build on the branch.
+
+With the emulator running, run the smoke test:
+
+```bash
+make test-android
+```
+
+It pushes `target/aarch64-linux-android/release/nono` (override with `NONO=<path>` or a path argument, and set `ANDROID_SERIAL` when several devices are attached). It checks that nono allows writes inside a granted directory, and denies reads and writes outside it, access to `/sdcard`, and outbound TCP with `--block-net`. The `/sdcard` and network checks are skipped when they do not work outside the sandbox, and the run fails if the kernel lacks Landlock.
+
+### Unit tests on a device
+
+cargo-ndk runs test binaries on the connected device:
+
+```bash
+export ANDROID_HOME=$HOME/Library/Android/sdk   # macOS default; usually ~/Android/Sdk on Linux
+export PATH=$ANDROID_HOME/platform-tools:$PATH
+cargo ndk -t arm64-v8a -P 30 test -p nono --lib --features sigstore-verify/aws-lc-rs
+```
+
+`--features sigstore-verify/aws-lc-rs` installs the crypto provider that the workspace build normally enables through other crates. Without it, the 25 attestation and signing tests fail on every platform when `-p nono` is tested on its own.
+
+On the Android Automotive 16.1 emulator with the Landlock kernel, 903 of 926 tests pass, 22 fail and 1 is ignored. All 22 failures come from the `adb shell` environment, not from sandbox enforcement:
+
+- 20 create Unix socket or FIFO files. SELinux does not let the `shell` domain create these in `/data/local/tmp`, and some tests hard-code `/tmp`, which does not exist on Android.
+- 2 assume Linux userspace paths (`/usr/bin`, `/usr/bin/touch`).
+
+`test_seccomp_proxy_filter_allows_proxy_port_blocks_others` is ignored on Android. Bionic's netd client makes extra `connect()` calls for each socket, so the test's fixed two-notification handler stops answering and the child blocks.
+
+## Known limitations
+
+- **Only `adb shell` is tested.** Android apps run under a stricter app seccomp policy and different SELinux domains. Running nono from inside an app has not been tested.
+- **The URL-open helper, OAuth credential capture and detached sessions are unavailable.** All three bind a named Unix socket, which SELinux denies for the `shell` domain. The URL-open helper is skipped silently. Credential capture and `nono run --detached` fail with an error.
+- **The proxy fallback for older kernels is untested.** On kernels with Landlock ABI below V4, nono intercepts `connect()` with seccomp notifications. Bionic's netd client also connects to netd's Unix sockets, and those connections have not been exercised under that fallback. The Landlock-enabled GKI kernel above has ABI V8, so it does not use this path.
+- **The Linux integration suite (`tests/integration/*.sh`) does not run on Android.** It requires bash. Use `make test-android` instead.
+- **Real hardware depends on the vendor kernel.** Whether a device or head unit has Landlock depends on the GKI release or vendor kernel it ships. Check with `nono setup --check-only`.

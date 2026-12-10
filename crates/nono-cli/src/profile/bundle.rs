@@ -514,7 +514,7 @@ mod tests {
         let (profile, groups) =
             parse_sources(&sources(serde_json::from_str(&text).expect("source")))
                 .expect("delivered source");
-        if cfg!(target_os = "linux") {
+        if cfg!(linux_android) {
             assert_eq!(profile.filesystem.read, ["$HOME/linux-only"]);
         }
         if cfg!(target_os = "macos") {

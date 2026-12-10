@@ -156,6 +156,7 @@ mod tests {
             "deny_shell_history".to_string(),
             "homebrew_linux".to_string(),
             "homebrew_macos".to_string(),
+            "system_read_android".to_string(),
             "system_read_linux_core".to_string(),
             "system_read_macos".to_string(),
             "system_write_linux".to_string(),

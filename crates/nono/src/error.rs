@@ -46,11 +46,11 @@ pub enum NonoError {
     BlockedCommand { command: String, reason: String },
 
     // Landlock errors (Linux only)
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[error("Landlock error: {0}")]
     Landlock(#[from] landlock::RulesetError),
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[error("Landlock path error: {0}")]
     LandlockPath(#[from] landlock::PathFdError),
 
@@ -278,7 +278,7 @@ impl NonoError {
             | Self::AuditLedgerCorrupt { .. }
             | Self::ObjectStore(_)
             | Self::Snapshot(_) => NonoDiagnosticCode::Other,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             Self::Landlock(_) | Self::LandlockPath(_) => NonoDiagnosticCode::SandboxDeniedPath,
         }
     }

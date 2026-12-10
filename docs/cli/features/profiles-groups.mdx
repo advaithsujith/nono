@@ -655,7 +655,7 @@ Groups use a structured allow/deny taxonomy:
 | Field | Meaning |
 |-------|---------|
 | `symlink_pairs` | macOS symlink-to-target path mappings (e.g., `/etc` to `/private/etc`) |
-| `platform` | Restrict group to `"macos"` or `"linux"` only |
+| `platform` | Restrict group to `"macos"`, `"linux"` or `"android"` only. `linux` groups also apply on Android |
 
 ### Built-in Groups
 
@@ -701,6 +701,8 @@ Groups use a structured allow/deny taxonomy:
 - **`system_read_macos`** — macOS system paths required for executables to function ([source](https://github.com/nolabs-ai/nono/blob/main/crates/nono-cli/data/policy.json#L145))
 
 - **`system_read_linux_core`** — Linux core system paths required for normal CLI execution ([source](https://github.com/nolabs-ai/nono/blob/main/crates/nono-cli/data/policy.json#L192))
+
+- **`system_read_android`** — Android system partitions, APEX runtime libraries, linker config and system properties required to execute binaries on Android ([source](https://github.com/nolabs-ai/nono/blob/main/crates/nono-cli/data/policy.json#L272))
 
 - **`system_write_macos`** — macOS paths requiring write for temp files and devices ([source](https://github.com/nolabs-ai/nono/blob/main/crates/nono-cli/data/policy.json#L295))
 
@@ -795,7 +797,9 @@ Groups with a `platform` field only apply on that OS:
 
 Groups without a `platform` field (like `deny_credentials`) apply on all platforms.
 
-Platform-specific groups use `_macos` or `_linux` suffixes by convention.
+Android runs the Linux kernel and resolves as the `linux` platform, so `linux` groups also apply there. Groups with `"platform": "android"` apply only on Android and add Android-specific paths on top (see [Android Support](/cli/internals/android)).
+
+Platform-specific groups use `_macos`, `_linux` or `_android` suffixes by convention.
 
 
 ### Platform Differences
@@ -812,7 +816,7 @@ Platform-specific groups use `_macos` or `_linux` suffixes by convention.
 
 The base profile that all other profiles extend. Provides system path access, deny groups for sensitive content, and deprecated startup-only command gating. Does not grant working directory access or any user-specific paths.
 
-**Groups:** `deny_credentials`, `deny_keychains_macos`, `deny_keychains_linux`, `deny_browser_data_macos`, `deny_browser_data_linux`, `deny_macos_private`, `deny_shell_history`, `deny_shell_configs`, `system_read_macos`, `system_read_linux_core`, `system_write_macos`, `system_write_linux`, `user_tools`, `homebrew_macos`, `homebrew_linux`, `dangerous_commands`, `dangerous_commands_macos`, `dangerous_commands_linux`
+**Groups:** `deny_credentials`, `deny_keychains_macos`, `deny_keychains_linux`, `deny_browser_data_macos`, `deny_browser_data_linux`, `deny_macos_private`, `deny_shell_history`, `deny_shell_configs`, `system_read_macos`, `system_read_linux_core`, `system_read_android`, `system_write_macos`, `system_write_linux`, `user_tools`, `homebrew_macos`, `homebrew_linux`, `dangerous_commands`, `dangerous_commands_macos`, `dangerous_commands_linux`
 
 **Network:** Allowed
 

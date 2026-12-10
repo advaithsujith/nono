@@ -205,8 +205,13 @@ pub(crate) fn current_platform() -> &'static str {
 }
 
 /// Check if a group applies to the current platform
+///
+/// Android runs the Linux kernel and resolves as the `linux` platform, so
+/// `linux` groups apply there too. `android` groups add Android-only paths
+/// on top and apply nowhere else.
 pub(crate) fn group_matches_platform(group: &Group) -> bool {
-    match &group.platform {
+    match group.platform.as_deref() {
+        Some("android") => cfg!(target_os = "android"),
         Some(platform) => platform == current_platform(),
         None => true, // No platform restriction = applies everywhere
     }
@@ -563,7 +568,7 @@ fn is_nix_store_path(path: &Path) -> bool {
 /// On macOS this always returns `false` — Seatbelt handles deny-within-allow
 /// natively, and the canonical form is needed for correct kernel matching.
 fn should_skip_resolved_deny_target(resolved: &Path) -> bool {
-    cfg!(target_os = "linux") && is_nix_store_path(resolved)
+    cfg!(linux_android) && is_nix_store_path(resolved)
 }
 
 /// Convert a PathBuf to a UTF-8 string, returning an error for non-UTF-8 paths.
@@ -872,7 +877,7 @@ fn canonicalize_for_comparison(path: &Path) -> PathBuf {
 /// `~/.aws` and `~/.bash_history`. In that environment, fail secure by dropping
 /// the broad system grant and requiring explicit user/profile grants instead.
 fn should_skip_group_allow_path(group_name: &str, path: &Path) -> Result<bool> {
-    if !cfg!(target_os = "linux") || group_name != "system_write_linux" || !path.is_dir() {
+    if !cfg!(linux_android) || group_name != "system_write_linux" || !path.is_dir() {
         return Ok(false);
     }
 
@@ -1015,7 +1020,7 @@ pub(crate) fn add_glob_deny_rules(
         add_deny_access_rules(path_to_utf8(&path)?, caps, deny_paths)?;
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     warn!(
         "Glob deny {pattern:?}: Landlock has no deny semantics, so this pattern is only \
          enforced against paths that existed at sandbox start — files matching it created \
@@ -2065,7 +2070,7 @@ pub fn apply_deny_overrides(
 ///
 /// **Must be called after all paths are finalized** (groups + profile + CLI overrides).
 pub fn apply_unlink_overrides(caps: &mut CapabilitySet) {
-    if cfg!(target_os = "linux") {
+    if cfg!(linux_android) {
         return; // Unlink overrides are Seatbelt-specific
     }
 
@@ -2808,6 +2813,34 @@ mod tests {
     }
 
     #[test]
+    fn test_android_platform_groups_match_only_on_android() {
+        let group = |platform: Option<&str>| Group {
+            description: String::new(),
+            platform: platform.map(str::to_string),
+            required: false,
+            allow: None,
+            deny: None,
+            symlink_pairs: None,
+        };
+
+        assert!(group_matches_platform(&group(None)));
+        assert_eq!(
+            group_matches_platform(&group(Some("android"))),
+            cfg!(target_os = "android"),
+            "android groups must apply only on Android"
+        );
+        // Android resolves as the linux platform, so linux groups apply there.
+        assert_eq!(
+            group_matches_platform(&group(Some("linux"))),
+            cfg!(any(target_os = "linux", target_os = "android"))
+        );
+        assert_eq!(
+            group_matches_platform(&group(Some("macos"))),
+            cfg!(target_os = "macos")
+        );
+    }
+
+    #[test]
     fn test_unknown_group_error() {
         let policy = load_policy(sample_policy_json()).expect("parse failed");
         let mut caps = CapabilitySet::new();
@@ -3453,7 +3486,7 @@ mod tests {
         ];
 
         for p in &nix_paths {
-            if cfg!(target_os = "linux") {
+            if cfg!(linux_android) {
                 assert!(
                     should_skip_resolved_deny_target(p),
                     "Linux must skip Nix store target: {}",
@@ -3617,7 +3650,7 @@ mod tests {
         // On macOS: no-op (Seatbelt handles deny-within-allow natively)
         // On Linux: would warn, but we can't assert on warn!() easily
         // Instead, verify the detection logic directly
-        if cfg!(target_os = "linux") {
+        if cfg!(linux_android) {
             // Manually check the overlap detection logic
             let has_overlap = deny_paths.iter().any(|deny| {
                 caps.fs_capabilities().iter().any(|cap| {
@@ -3631,7 +3664,7 @@ mod tests {
         }
 
         // macOS: no-op, Linux: hard error
-        if cfg!(target_os = "linux") {
+        if cfg!(linux_android) {
             let err = validate_deny_overlaps(&deny_paths, &caps)
                 .expect_err("Expected overlap to fail on Linux");
             assert!(
@@ -3670,7 +3703,7 @@ mod tests {
         validate_deny_overlaps(&deny_paths, &caps).expect("No overlap should succeed");
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_should_skip_system_write_linux_tmp_grant_when_home_is_nested() {
         // Use `keep()` so the temp dir is NOT auto-deleted. Tests that call
@@ -3710,7 +3743,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_deny_overlaps_group_overlap_is_fatal() {
         use nono::FsCapability;
 
@@ -3746,9 +3779,10 @@ mod tests {
         // overlaps at runtime. This test catches regressions in the
         // embedded policy at compile time.
         //
-        // We filter to Linux-applicable groups (platform: None or "linux")
-        // and check directly from parsed policy so this catches regressions
-        // on all CI platforms (including macOS).
+        // We filter to Linux-applicable groups (platform: None, "linux" or
+        // "android", since Android applies linux groups plus its own) and
+        // check directly from parsed policy so this catches regressions on
+        // all CI platforms (including macOS).
         //
         // We hold ENV_LOCK because expand_path() reads HOME/TMPDIR from the
         // process env, and other tests in the suite mutate those vars.
@@ -3758,8 +3792,12 @@ mod tests {
         };
         let policy = load_embedded_policy().expect("embedded policy must load");
 
-        let is_linux_applicable =
-            |g: &Group| g.platform.is_none() || g.platform.as_deref() == Some("linux");
+        let is_linux_applicable = |g: &Group| {
+            matches!(
+                g.platform.as_deref(),
+                None | Some("linux") | Some("android")
+            )
+        };
 
         let mut deny_paths: Vec<(String, PathBuf)> = Vec::new();
         let mut allow_paths: Vec<(String, PathBuf)> = Vec::new();
@@ -3885,7 +3923,7 @@ mod tests {
         assert_eq!(raw.groups.exclude, vec!["excluded".to_string()]);
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_resolve_character_device_files() {
         // Character device files like /dev/urandom must be included in the
@@ -3921,7 +3959,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_embedded_policy_includes_device_files() {
         // The system_read_linux_core group lists /dev/urandom, /dev/null, etc.

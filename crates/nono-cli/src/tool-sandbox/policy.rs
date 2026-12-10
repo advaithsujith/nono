@@ -1,7 +1,7 @@
 static PASSTHROUGH_INTERCEPT_ACTION: crate::command_policy::InterceptActionConfig =
     crate::command_policy::InterceptActionConfig::Passthrough;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) struct ResolvedInterceptAction<'a> {
     pub(super) action: &'a crate::command_policy::InterceptActionConfig,
     pub(super) rule_label: Option<ResolvedInterceptRuleLabel<'a>>,
@@ -13,14 +13,14 @@ pub(super) struct ResolvedInterceptAction<'a> {
     pub(super) sandbox: Option<&'a crate::command_policy::CommandSandboxConfig>,
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 #[derive(Clone, Copy)]
 pub(super) enum ResolvedInterceptRuleLabel<'a> {
     Args(&'a [String]),
     Predicate(usize),
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 impl<'a> ResolvedInterceptAction<'a> {
     pub(super) fn passthrough() -> Self {
         Self {
@@ -43,7 +43,7 @@ impl<'a> ResolvedInterceptAction<'a> {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn resolve_intercept_action<'a>(
     command_config: &'a crate::command_policy::CommandPolicyConfig,
     argv: &[Vec<u8>],
@@ -101,7 +101,7 @@ fn intercept_args_match(expected_args: &[String], shim_args: &[&[u8]]) -> bool {
     })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn intercept_match_config_matches(
     matcher: &crate::command_policy::InterceptRuleMatchConfig,
     args: &[&[u8]],
@@ -128,7 +128,7 @@ fn intercept_match_config_matches(
     Ok(matcher.argv.is_some() || !matcher.env.is_empty())
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn intercept_argv_matcher_matches(
     matcher: &crate::command_policy::ArgvMatcherConfig,
     args: &[&[u8]],
@@ -168,7 +168,7 @@ fn intercept_argv_matcher_matches(
     false
 }
 
-#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(test, any(linux_android, target_os = "macos")))]
 fn empty_intercept_env() -> nono::Result<Vec<Vec<u8>>> {
     Ok(Vec::new())
 }
@@ -182,7 +182,7 @@ fn empty_intercept_env() -> nono::Result<Vec<Vec<u8>>> {
 /// expansion, to be inserted ahead of the forwarded original args. Platform
 /// dispatch resolves the actual `ResolvedCommandBinary` from its own state map
 /// using `helper_path`, so this stays platform-agnostic.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn resolve_exec_command(
     command: &[String],
 ) -> nono::Result<(std::path::PathBuf, Vec<Vec<u8>>)> {
@@ -205,7 +205,7 @@ pub(super) fn resolve_exec_command(
 
 /// Looks up the pre-resolved binary rather than re-resolving it, to reuse the
 /// TOCTOU-protected identity captured at plan-build time.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn resolve_exec_helper<'a>(
     exec_helpers: &'a std::collections::BTreeMap<
         std::path::PathBuf,
@@ -231,7 +231,7 @@ pub(super) fn resolve_exec_helper<'a>(
 ///
 /// Expansion/canonicalize failures resolve to "not exempted" rather than
 /// erroring, so an unrelated command's bad env var can't abort plan build.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn command_referencing_exec_helper_allows_writable(
     config: &crate::command_policy::CommandPoliciesConfig,
     canonical_helper: &std::path::Path,
@@ -258,7 +258,7 @@ pub(super) fn command_referencing_exec_helper_allows_writable(
     })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum InvocationPolicyOutcome {
     Allow,
@@ -273,7 +273,7 @@ pub(crate) enum InvocationPolicyOutcome {
     },
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) fn evaluate_invocation_policy(
     policy: &crate::command_policy::InvocationPolicyConfig,
     argv: &[Vec<u8>],
@@ -344,7 +344,7 @@ pub(crate) fn evaluate_invocation_policy(
     })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn invocation_args(argv: &[Vec<u8>]) -> nono::Result<Vec<String>> {
     argv.iter()
         .skip(1)
@@ -356,7 +356,7 @@ fn invocation_args(argv: &[Vec<u8>]) -> nono::Result<Vec<String>> {
         .collect()
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn invocation_env(env: &[Vec<u8>]) -> nono::Result<std::collections::BTreeMap<String, String>> {
     let mut result = std::collections::BTreeMap::new();
     for entry in env {
@@ -376,13 +376,13 @@ fn invocation_env(env: &[Vec<u8>]) -> nono::Result<std::collections::BTreeMap<St
     Ok(result)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn split_env_entry_for_policy(entry: &[u8]) -> Option<(&[u8], &[u8])> {
     let pos = entry.iter().position(|b| *b == b'=')?;
     Some((&entry[..pos], &entry[pos.saturating_add(1)..]))
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn proxy_port_from_vars(env: &[(String, String)]) -> Option<u16> {
     env.iter().find_map(|(name, value)| {
         if matches!(
@@ -396,7 +396,7 @@ pub(super) fn proxy_port_from_vars(env: &[(String, String)]) -> Option<u16> {
     })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn loopback_http_proxy_port(value: &str) -> Option<u16> {
     let parsed = url::Url::parse(value).ok()?;
     if parsed.scheme() != "http" {
@@ -409,7 +409,7 @@ fn loopback_http_proxy_port(value: &str) -> Option<u16> {
     parsed.port()
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn load_supervisor_credential_source(
     source: &crate::command_policy::AmbientCredentialSourceConfig,
     outer_caps: &nono::CapabilitySet,
@@ -431,7 +431,7 @@ pub(super) fn load_supervisor_credential_source(
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn load_command_credential_source(
     command: &str,
     args: &[String],
@@ -513,7 +513,7 @@ fn load_command_credential_source(
     Ok(value)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn invocation_rule_matches(
     rule: &crate::command_policy::InvocationRuleConfig,
     args: &[String],
@@ -527,7 +527,7 @@ fn invocation_rule_matches(
     env_matchers_match(&rule.env, env)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn env_matchers_match(
     matchers: &std::collections::BTreeMap<String, crate::command_policy::EnvMatcherConfig>,
     env: &std::collections::BTreeMap<String, String>,
@@ -548,7 +548,7 @@ fn env_matchers_match(
     true
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn argv_matcher_matches(
     matcher: &crate::command_policy::ArgvMatcherConfig,
     args: &[String],
@@ -573,13 +573,13 @@ fn argv_matcher_matches(
     false
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) struct ResolvedApprovalRoute {
     pub(super) backend: String,
     pub(super) timeout_secs: u64,
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn resolve_approval_route(
     config: &crate::command_policy::CommandPoliciesConfig,
     backend: Option<&str>,
@@ -609,7 +609,7 @@ pub(super) fn resolve_approval_route(
 /// Deny reason for a non-granted approval decision, carrying the backend's
 /// stated reason when it provided one so audit entries record who refused
 /// and why, not just that a refusal happened.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn approval_deny_reason(decision: &nono::supervisor::ApprovalDecision) -> String {
     match decision {
         nono::supervisor::ApprovalDecision::Denied { reason } if !reason.is_empty() => {
@@ -619,7 +619,7 @@ pub(super) fn approval_deny_reason(decision: &nono::supervisor::ApprovalDecision
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) fn policy_credential_names(
     policy: &crate::command_policy::CommandSandboxConfig,
 ) -> Vec<&str> {
@@ -639,7 +639,7 @@ pub(crate) fn policy_credential_names(
     names
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn reject_unenforced_resources(
     command: &str,
     policy: &crate::command_policy::CommandSandboxConfig,
@@ -655,7 +655,7 @@ pub(super) fn reject_unenforced_resources(
     Ok(())
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn shim_error_message(error: &nono::NonoError) -> String {
     const MAX_SHIM_ERROR_CHARS: usize = 4096;
 
@@ -671,7 +671,7 @@ pub(super) fn shim_error_message(error: &nono::NonoError) -> String {
     crate::command_display::truncate_chars(&sanitized, MAX_SHIM_ERROR_CHARS)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(super) fn format_tool_chain_denial(
     command: &str,
     caller_command: Option<&str>,
@@ -716,7 +716,7 @@ pub(super) fn format_tool_chain_denial(
     }
 }
 
-#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(test, any(linux_android, target_os = "macos")))]
 mod intercept_tests {
     use super::*;
     use crate::command_policy::{

@@ -486,7 +486,8 @@ fn refresh_inner(
     }
     let context = PolicyRefreshRequest {
         protocol_version: PROTOCOL.into(),
-        platform: std::env::consts::OS.into(),
+        // Android is managed as Linux, matching local policy resolution.
+        platform: crate::platform::current_os_name().into(),
         home: std::env::var("HOME").unwrap_or_default(),
         workdir: std::env::current_dir()
             .map_err(|error| RefreshFailure::Invalid(error.to_string()))?

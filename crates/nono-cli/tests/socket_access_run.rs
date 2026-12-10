@@ -7,9 +7,9 @@
 //! filesystem deny and a `network-outbound` deny, blocking the connect.
 
 use nono_test_support::{Argv, nono_test};
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use std::fs;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use std::os::unix::net::UnixDatagram;
 use std::os::unix::net::UnixListener;
 use std::process::Command;
@@ -42,7 +42,7 @@ fn python3_bin() -> Option<String> {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn af_unix_mediation_pathname_blocks_connect_to_unlisted_socket() {
     let Some(py) = python3_bin() else {
         eprintln!("skipping: no system python3 available");
@@ -81,7 +81,7 @@ fn af_unix_mediation_pathname_blocks_connect_to_unlisted_socket() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn af_unix_mediation_pathname_allows_connect_to_listed_socket() {
     let Some(py) = python3_bin() else {
         eprintln!("skipping: no system python3 available");
@@ -317,7 +317,7 @@ fn filesystem_directory_bypass_preserves_unix_socket_scope_on_macos() {
 }
 
 /// Yama `ptrace_scope`, or `None` if it can't be read (non-Yama kernel).
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn yama_ptrace_scope() -> Option<i32> {
     fs::read_to_string("/proc/sys/kernel/yama/ptrace_scope")
         .ok()
@@ -331,7 +331,7 @@ fn yama_ptrace_scope() -> Option<i32> {
 /// was denied with `EPERM`. The child-subreaper fix keeps such descendants in
 /// the supervisor's ancestry. Only manifests under `ptrace_scope >= 1`.
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn af_unix_mediation_pathname_allows_orphaned_child_tcp_connect() {
     let Some(py) = python3_bin() else {
         eprintln!("skipping: no system python3 available");
@@ -405,7 +405,7 @@ print(os.read(r, 200).decode(), flush=True)
 /// pathname and abstract binds failed with `EACCES`. This broke the JVM attach
 /// mechanism (`jcmd`, `jstack`, Mockito test suites).
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn proxy_only_without_af_unix_mediation_allows_af_unix_bind() {
     let Some(py) = python3_bin() else {
         eprintln!("skipping: no system python3 available");

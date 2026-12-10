@@ -557,7 +557,7 @@ fn check_missing_literal_patterns(
 ) -> Result<()> {
     // On Linux, seccomp-notify provides runtime interception for files that
     // appear mid-session, so missing files at startup are not a security issue.
-    if cfg!(target_os = "linux") {
+    if cfg!(linux_android) {
         return Ok(());
     }
 
@@ -1704,7 +1704,7 @@ mod tests {
 
         let result = run_pre_exec_scan(dir.path(), &policy, true, &[]);
 
-        if cfg!(target_os = "linux") {
+        if cfg!(linux_android) {
             assert!(result.is_ok());
             return;
         }

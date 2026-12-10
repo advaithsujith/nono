@@ -1374,7 +1374,7 @@ pub struct SandboxArgs {
     ///            cannot be satisfied without seccomp.
     /// external — Landlock still handles filesystem/process policy, while
     ///            TCP enforcement is delegated externally.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[arg(long, help_heading = "OPTIONS", value_name = "POLICY")]
     pub sandbox_policy: Option<crate::profile::LinuxSandboxPolicy>,
 
@@ -1392,7 +1392,7 @@ pub struct SandboxArgs {
     /// --allow-connect-port, network.no_proxy). Adds to any `linux.isolate`
     /// set by the profile; it cannot remove it. Fails at startup if this host
     /// cannot create the namespaces.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[arg(
         long,
         help_heading = "OPTIONS",
@@ -1895,7 +1895,7 @@ pub struct WrapSandboxArgs {
 }
 
 /// A namespace that `--isolate` can request.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum IsolateNamespace {
     /// Network namespace containing only loopback.
@@ -1910,7 +1910,7 @@ pub enum IsolateNamespace {
     Mounts,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 impl SandboxArgs {
     /// The isolation set requested on the command line.
     pub fn isolate_config(&self) -> crate::profile::LinuxIsolateConfig {
@@ -1984,9 +1984,9 @@ impl From<WrapSandboxArgs> for SandboxArgs {
             memory: None,
             max_processes: None,
             dry_run: args.dry_run,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: Vec::new(),
         }
     }

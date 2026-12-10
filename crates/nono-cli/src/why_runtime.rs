@@ -265,7 +265,7 @@ pub(crate) fn run_why(args: WhyArgs) -> Result<()> {
         }
         // The same plan a launch would build from these grants, so a grant
         // that re-binds a path through a mask is answered as reachable.
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         let (masked_paths, rebound_paths) = if profile.linux.isolate.mounts {
             let workdir = nono::try_canonicalize(&workdir);
             crate::isolation::mount_view(&crate::isolation::plan_mount_mask(
@@ -276,7 +276,7 @@ pub(crate) fn run_why(args: WhyArgs) -> Result<()> {
         } else {
             (Vec::new(), Vec::new())
         };
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(linux_android))]
         let (masked_paths, rebound_paths) = (Vec::new(), Vec::new());
         WhyContext {
             caps,
@@ -708,7 +708,7 @@ impl StaleFileGrant {
 /// Compare each file-level grant's recorded (dev, ino) against a fresh stat of
 /// the granted path. Only meaningful on Linux, where Landlock binds rules to
 /// inodes; macOS Seatbelt rules are path-based and never go stale this way.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn detect_stale_file_grants(state: &sandbox_state::SandboxState) -> Vec<StaleFileGrant> {
     use std::os::unix::fs::MetadataExt;
 
@@ -737,7 +737,7 @@ fn detect_stale_file_grants(state: &sandbox_state::SandboxState) -> Vec<StaleFil
         .collect()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(linux_android))]
 fn detect_stale_file_grants(_state: &sandbox_state::SandboxState) -> Vec<StaleFileGrant> {
     Vec::new()
 }
@@ -978,7 +978,7 @@ enum WhyInvocationPolicyOutcome {
     },
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn evaluate_invocation_policy_for_why(
     policy: &InvocationPolicyConfig,
     argv: &[Vec<u8>],
@@ -1004,7 +1004,7 @@ fn evaluate_invocation_policy_for_why(
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(linux_android, target_os = "macos")))]
 fn evaluate_invocation_policy_for_why(
     _policy: &InvocationPolicyConfig,
     _argv: &[Vec<u8>],
@@ -1460,7 +1460,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     mod stale_file_grants {
         use super::super::*;
         use nono::FsCapability;

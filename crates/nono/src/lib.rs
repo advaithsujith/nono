@@ -93,7 +93,7 @@ pub use keystore::{
 pub use net_filter::{FilterResult, HostFilter};
 pub use path::try_canonicalize;
 pub use resource::ResourceLimits;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub use sandbox::{
     DetectedAbi, LandlockScopePolicy, MAX_ENFORCED_ABI, MountMask, MountMaskWatch, NamespaceProbe,
     NamespaceProbeStage, NamespaceSpec, PreparedMountMask, SeccompOpts, detect_abi, is_wsl2,

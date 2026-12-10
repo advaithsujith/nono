@@ -1036,8 +1036,13 @@ fn kill_and_reap(pid: libc::pid_t) {
 }
 
 fn errno() -> i32 {
+    // Bionic (Android) names the thread-local errno accessor `__errno`.
+    #[cfg(target_os = "android")]
+    use libc::__errno as errno_location;
+    #[cfg(not(target_os = "android"))]
+    use libc::__errno_location as errno_location;
     // SAFETY: inherited TLS is private; errno access does not allocate or lock.
-    unsafe { *libc::__errno_location() }
+    unsafe { *errno_location() }
 }
 
 fn monotonic_seconds() -> Option<i64> {

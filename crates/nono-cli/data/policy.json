@@ -269,6 +269,21 @@
         ]
       }
     },
+    "system_read_android": {
+      "description": "Android system partitions, APEX runtime libraries, linker config and system properties required to execute binaries on Android",
+      "platform": "android",
+      "allow": {
+        "read": [
+          "/system",
+          "/system_ext",
+          "/product",
+          "/vendor",
+          "/apex",
+          "/linkerconfig/ld.config.txt",
+          "/dev/__properties__"
+        ]
+      }
+    },
     "linux_runtime_state": {
       "description": "Linux runtime state paths for host session and service integration",
       "platform": "linux",
@@ -707,6 +722,7 @@
           "deny_shell_configs",
           "system_read_macos",
           "system_read_linux_core",
+          "system_read_android",
           "system_write_macos",
           "system_write_linux",
           "user_tools",

@@ -649,9 +649,9 @@ fn device_auth_cache_path() -> Result<std::path::PathBuf> {
 pub(crate) fn open_browser(url: &str) -> std::result::Result<(), String> {
     #[cfg(target_os = "macos")]
     let result = std::process::Command::new("open").arg(url).status();
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let result = std::process::Command::new("xdg-open").arg(url).status();
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", linux_android)))]
     let result: std::result::Result<std::process::ExitStatus, std::io::Error> =
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,

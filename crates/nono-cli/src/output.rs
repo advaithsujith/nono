@@ -3,11 +3,11 @@
 //! All colors are drawn from the active theme via `theme::current()`.
 
 use crate::command_display::format_command_line;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use crate::resource_cgroup::{OomReport, PidsReport};
 use crate::theme::{self, Rgb, badge, fg};
 use colored::Colorize;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use nono::resource::format_bytes;
 use nono::{AccessMode, CapabilitySet, NetworkMode, NonoError, Result};
 use std::ffi::{OsStr, OsString};
@@ -463,7 +463,7 @@ fn format_access_inline(access: &AccessMode) -> colored::ColoredString {
 ///
 /// Shows the detected ABI version and available features. When features
 /// are degraded (ABI < V5), displays which features are unavailable.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn print_abi_info(silent: bool) {
     if silent {
         return;
@@ -535,7 +535,7 @@ pub fn print_abi_info(silent: bool) {
 }
 
 /// Print the requested namespace isolation set (NEP-0004), if any.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn print_isolation(isolate: &crate::profile::LinuxIsolateConfig, silent: bool) {
     if silent || isolate.is_empty() {
         return;
@@ -565,7 +565,7 @@ pub fn print_isolation(isolate: &crate::profile::LinuxIsolateConfig, silent: boo
 }
 
 /// Print what the mount mask hides and which grants it re-binds (NEP-0004).
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn print_mount_mask(plan: &nono::PreparedMountMask, silent: bool) {
     if silent {
         return;
@@ -595,7 +595,7 @@ pub fn print_mount_mask(plan: &nono::PreparedMountMask, silent: bool) {
 }
 
 /// Print the Landlock scope policy derived from the current capabilities.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn print_landlock_scope_policy(caps: &CapabilitySet, verbose: u8, silent: bool) {
     if silent || verbose == 0 {
         return;
@@ -657,7 +657,7 @@ pub fn print_landlock_scope_policy(caps: &CapabilitySet, verbose: u8, silent: bo
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn format_scope_status(requested: bool, enforced: bool, supported: bool) -> String {
     match (requested, enforced, supported) {
         (true, true, _) => "requested, enforced".to_string(),
@@ -668,7 +668,7 @@ fn format_scope_status(requested: bool, enforced: bool, supported: bool) -> Stri
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn scope_status_color(requested: bool, enforced: bool, supported: bool, t: &theme::Theme) -> Rgb {
     match (requested, enforced, supported) {
         (true, true, _) => t.green,
@@ -949,7 +949,7 @@ pub fn print_diagnostic_footer(footer: &str) {
 /// Without this a memory-cap kill surfaces only as a bare SIGKILL (exit 137),
 /// so the run looks like it died for no reason. We name the limit, the peak the
 /// tree reached, and how to relax it. Suppressed under `--silent`.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn print_oom_diagnostic(report: &OomReport, silent: bool) {
     if silent {
         return;
@@ -1015,7 +1015,7 @@ pub fn print_oom_diagnostic(report: &OomReport, silent: bool) {
 /// the cap was touched, not that it caused the exit; the caller therefore gates this
 /// on a non-zero, non-signal exit, and the text says "may be why", not "was why". A
 /// clean exit (recovered) or a signal-killed run is never attributed to the cap.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn print_pids_diagnostic(report: &PidsReport, silent: bool) {
     if silent {
         return;
@@ -1663,7 +1663,7 @@ mod tests {
     /// panicking: silent is a no-op, a full report prints, and the Option branches
     /// (an unset limit -> "unset", an absent peak -> the row is skipped) are safe.
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn print_pids_diagnostic_renders_all_report_shapes() {
         use super::print_pids_diagnostic;
         use crate::resource_cgroup::PidsReport;

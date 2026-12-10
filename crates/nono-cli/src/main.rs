@@ -32,11 +32,11 @@ mod execution_runtime;
 #[cfg(unix)]
 mod hook_runtime;
 mod instruction_deny;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod isolation;
 mod jsonc;
 mod launch_runtime;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod lineage_cgroup;
 mod login_cmd;
 mod login_enrollment;
@@ -71,7 +71,7 @@ mod registry_client;
 mod relay_prompt_gate;
 #[cfg(unix)]
 mod remote_run;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod resource_cgroup;
 mod rollback_commands;
 mod rollback_preflight;
@@ -82,7 +82,7 @@ mod sandbox_log;
 mod sandbox_prepare;
 mod sandbox_state;
 mod session;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod session_auth;
 mod session_commands;
 mod setup;
@@ -191,7 +191,7 @@ mod tests {
     };
     use crate::proxy_runtime::{EffectiveProxySettings, resolve_effective_proxy_settings};
     use crate::sandbox_prepare::PreparedSandbox;
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     use crate::sandbox_prepare::maybe_enable_gpu;
     use crate::sandbox_prepare::maybe_enable_macos_gpu;
     #[cfg(target_os = "macos")]
@@ -339,19 +339,19 @@ mod tests {
             network_approval_defaults: None,
             listen_ports: Vec::new(),
             capability_elevation: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy::Error,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation: crate::profile::LinuxAfUnixMediation::Off,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: crate::profile::LinuxSandboxPolicy::Auto,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             explicit_sandbox_policy: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: Default::default(),
             allow_launch_services_active: false,
             allow_gpu_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify: false,
             open_url_origins: Vec::new(),
             open_url_allow_localhost: false,
@@ -426,19 +426,19 @@ mod tests {
             network_approval_defaults: None,
             listen_ports: Vec::new(),
             capability_elevation: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy::Error,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation: crate::profile::LinuxAfUnixMediation::Off,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: crate::profile::LinuxSandboxPolicy::Auto,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             explicit_sandbox_policy: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: Default::default(),
             allow_launch_services_active: false,
             allow_gpu_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify: false,
             open_url_origins: Vec::new(),
             open_url_allow_localhost: false,
@@ -743,7 +743,7 @@ mod tests {
     /// a clear "no GPU devices found" error if not. It must NOT hard-fail just
     /// because /dev/dri is absent — headless NVIDIA (CUDA-only) and AMD (ROCm-only)
     /// machines may lack DRM render nodes entirely.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_maybe_enable_gpu_linux_does_not_require_dri() {
         let mut caps = CapabilitySet::new();

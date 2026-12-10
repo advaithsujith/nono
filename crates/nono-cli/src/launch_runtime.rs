@@ -246,17 +246,17 @@ pub(crate) struct ExecutionFlags {
     pub(crate) diagnostics_json: bool,
     pub(crate) diagnostic_verbosity: u8,
     pub(crate) silent: bool,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) capability_elevation: bool,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) af_unix_mediation: crate::profile::LinuxAfUnixMediation,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) isolate: crate::profile::LinuxIsolateConfig,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) sandbox_policy: crate::profile::LinuxSandboxPolicy,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) proc_comm_notify: bool,
     pub(crate) bypass_protection_paths: Vec<crate::policy::AppliedBypass>,
     pub(crate) ignored_denial_paths: Vec<PathBuf>,
@@ -277,7 +277,7 @@ pub(crate) struct ExecutionFlags {
     pub(crate) show_approval_view: bool,
     /// Resolved budget for recording denied network syscalls individually
     /// (CLI flag, then profile, then default).
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     pub(crate) network_denial_audit: crate::profile::NetworkDenialAuditLimits,
     /// Resolved session recording (NEP-0010): profile, then flags, which can
     /// only raise it. `None` when recording is off.
@@ -319,17 +319,17 @@ impl ExecutionFlags {
             diagnostics_json: false,
             diagnostic_verbosity: 0,
             silent,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             capability_elevation: prepared.capability_elevation,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy: prepared.wsl2_proxy_policy,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation: prepared.af_unix_mediation,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: prepared.isolate.clone(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: prepared.sandbox_policy,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify: prepared.proc_comm_notify,
             bypass_protection_paths: prepared.bypass_protection_paths.clone(),
             ignored_denial_paths: prepared.ignored_denial_paths.clone(),
@@ -425,7 +425,7 @@ pub(crate) fn prepare_run_launch_plan(
 
     // On WSL2, seccomp user notification returns EBUSY (microsoft/WSL#9548).
     // Disable features that depend on it and warn the user.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if nono::is_wsl2() && prepared.capability_elevation {
         let banner_showed_wsl2_link = nono::Sandbox::detect_abi()
             .ok()
@@ -450,7 +450,7 @@ pub(crate) fn prepare_run_launch_plan(
         silent,
     )?;
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if prepared.capability_elevation {
         prepared.caps.set_extensions_enabled(true);
     }

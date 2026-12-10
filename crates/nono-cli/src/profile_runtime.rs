@@ -16,15 +16,15 @@ pub(crate) struct PreparedProfile {
     /// Default routing for `approval_backends` (the backend name for supervised
     /// approvals).
     pub(crate) approval_defaults: Option<crate::command_policy::ApprovalDefaultsConfig>,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) wsl2_proxy_policy: profile::Wsl2ProxyPolicy,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) af_unix_mediation: profile::LinuxAfUnixMediation,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) sandbox_policy: profile::LinuxSandboxPolicy,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) explicit_sandbox_policy: Option<profile::LinuxSandboxPolicy>,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) isolate: profile::LinuxIsolateConfig,
     pub(crate) workdir_access: Option<profile::WorkdirAccess>,
     pub(crate) rollback_exclude_patterns: Vec<String>,
@@ -889,26 +889,26 @@ fn prepare_profile_with_options(
         approval_defaults: loaded_profile
             .as_ref()
             .and_then(|profile| profile.security.approval_defaults.clone()),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         wsl2_proxy_policy: loaded_profile
             .as_ref()
             .and_then(|profile| profile.security.wsl2_proxy_policy)
             .unwrap_or_default(),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         af_unix_mediation: loaded_profile
             .as_ref()
             .and_then(|profile| profile.linux.af_unix_mediation)
             .unwrap_or_default(),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         sandbox_policy: loaded_profile
             .as_ref()
             .and_then(|profile| profile.linux.sandbox_policy)
             .unwrap_or_default(),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         explicit_sandbox_policy: loaded_profile
             .as_ref()
             .and_then(|profile| profile.linux.sandbox_policy),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         isolate: loaded_profile
             .as_ref()
             .map(|profile| profile.linux.isolate.clone())
@@ -1088,14 +1088,14 @@ fn validate_command_policy_runtime_support(
         return Ok(None);
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     {
         Err(nono::NonoError::UnsupportedPlatform(
             "command policies are only supported on Linux and macOS".to_string(),
         ))
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         validate_linux_command_policy_runtime_support(profile)
     }
@@ -1106,7 +1106,7 @@ fn validate_command_policy_runtime_support(
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn validate_linux_command_policy_runtime_support(
     profile: &profile::Profile,
 ) -> crate::Result<Option<crate::command_policy::ResolvedCommandBinaries>> {
@@ -1152,7 +1152,7 @@ fn validate_macos_command_policy_runtime_support(
     Ok(resolved)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn command_policies_use_tcp_port_rules(profile: &profile::Profile) -> bool {
     let Some(command_policies) = profile.command_policies.as_ref() else {
         return false;
@@ -1179,7 +1179,7 @@ fn command_policies_use_tcp_port_rules(profile: &profile::Profile) -> bool {
     false
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn command_sandbox_uses_tcp_port_rules(
     sandbox: &crate::command_policy::CommandSandboxConfig,
 ) -> bool {
@@ -1322,7 +1322,7 @@ fn collect_derived_redaction_env_vars(profile: &profile::Profile) -> Vec<String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     use crate::command_policy::{CommandPoliciesConfig, CommandPolicyConfig, CommandSandboxConfig};
     use profile::{SessionHook, SessionHooks};
     use sha2::{Digest, Sha256};
@@ -1949,7 +1949,7 @@ echo hi
         );
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     fn active_command_policy_profile() -> profile::Profile {
         profile::Profile {
             command_policies: Some(CommandPoliciesConfig {
@@ -1972,7 +1972,7 @@ echo hi
         assert!(validate_command_policy_runtime_support(&profile::Profile::default()).is_ok());
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     #[test]
     fn active_command_policy_runtime_support_rejects_unsupported_platform() {
         let err = validate_command_policy_runtime_support(&active_command_policy_profile())
@@ -2039,7 +2039,7 @@ echo hi
         };
 
         assert_eq!(runtime.capability_elevation, preflight.capability_elevation);
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         assert_eq!(runtime.wsl2_proxy_policy, preflight.wsl2_proxy_policy);
         assert_eq!(runtime.workdir_access, preflight.workdir_access);
         assert_eq!(

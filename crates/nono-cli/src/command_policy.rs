@@ -6,14 +6,14 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 use std::ffi::OsString;
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 use std::fs;
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 use std::path::PathBuf;
 
 #[cfg(test)]
@@ -125,7 +125,7 @@ pub(crate) struct ResolvedExecutableShape {
 /// re-hashes the real binary at exec time on every platform, so a stale entry
 /// can only cause a spurious hash-mismatch rejection, never execution of
 /// unintended content.
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct CachedCommandHash {
     pub sha256: String,
@@ -135,22 +135,22 @@ pub(crate) struct CachedCommandHash {
 /// Persisted form of the command-hash cache file. No schema/version field —
 /// matches this codebase's convention (see `update_check.rs`, `pack_update_hint.rs`)
 /// of using `#[serde(default)]` per field for back-compat instead.
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct CommandHashCacheFile {
     #[serde(default)]
     entries: HashMap<String, CachedCommandHash>,
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 const COMMAND_HASH_CACHE_FILE: &str = "command-hash-cache.json";
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn command_hash_cache_key(dev: u64, ino: u64, size: u64, mtime_nanos: i128) -> String {
     format!("{dev}:{ino}:{size}:{mtime_nanos}")
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn command_hash_cache_file_path() -> Option<PathBuf> {
     crate::state_paths::user_state_dir()
         .ok()
@@ -160,7 +160,7 @@ fn command_hash_cache_file_path() -> Option<PathBuf> {
 /// Load the command-hash cache, best-effort. Any missing file, I/O error, or
 /// parse failure returns an empty cache — the resolution simply falls back to
 /// hashing everything fresh, exactly as if caching were disabled.
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn load_command_hash_cache() -> HashMap<String, CachedCommandHash> {
     let Some(path) = command_hash_cache_file_path() else {
         return HashMap::new();
@@ -175,7 +175,7 @@ fn load_command_hash_cache() -> HashMap<String, CachedCommandHash> {
 
 /// Persist the command-hash cache, best-effort (write failures are silently
 /// ignored — the cache is purely an optimization).
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn save_command_hash_cache(entries: &HashMap<String, CachedCommandHash>) {
     let Some(path) = command_hash_cache_file_path() else {
         return;
@@ -272,7 +272,7 @@ impl CommandPoliciesConfig {
     /// True if any command's sandbox (session-level or any `from` edge) declares
     /// an `open_urls` policy. Used to decide whether the command-mediation runtime
     /// needs to bind a URL-open listener socket at all.
-    #[cfg(any(test, target_os = "linux", target_os = "macos"))]
+    #[cfg(any(test, linux_android, target_os = "macos"))]
     pub(crate) fn any_command_allows_url_open(&self) -> bool {
         self.commands.values().any(|command| {
             command
@@ -1320,7 +1320,7 @@ pub(crate) fn validate_legacy_blocked_command_interactions(
 /// Resolution outcome for a single `command_policies.commands` entry: the
 /// matched binary (if any) plus any warnings raised along the way
 /// (`command_not_found`, `duplicate_path_command`, `script_entrypoint`).
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 type CommandResolution = (
     String,
     Option<(CommandMatch, Vec<PathBuf>)>,
@@ -1329,10 +1329,10 @@ type CommandResolution = (
 
 /// A single `(cache_key, entry)` pair produced by a cache-missed resolution,
 /// to be merged into the persisted command-hash cache.
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 type CommandHashCacheUpdate = (String, CachedCommandHash);
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 pub(crate) fn resolve_policy_command_binaries(
     config: &CommandPoliciesConfig,
     path_env: Option<OsString>,
@@ -1434,7 +1434,7 @@ pub(crate) fn resolve_policy_command_binaries(
 /// no shared-state mutation, so each entry's canonicalize→stat→hash→classify
 /// sequence stays atomic within a single thread (no per-command TOCTOU is
 /// introduced by parallelizing across commands).
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn resolve_command_chunk(
     chunk: &[(&String, &CommandPolicyConfig)],
     search_dirs: &[CommandSearchDir],
@@ -1527,7 +1527,7 @@ fn resolve_command_chunk(
 /// error rather than skipped: unlike an absent command binary (which simply
 /// disables that command's policy), an exec helper that cannot run would leave
 /// the matched subcommand with no viable handler.
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 pub(crate) fn resolve_policy_exec_helpers(
     config: &CommandPoliciesConfig,
 ) -> nono::Result<BTreeMap<PathBuf, ResolvedCommandBinary>> {
@@ -3333,14 +3333,14 @@ fn validate_resolved_references(
     }
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 #[derive(Debug, Clone)]
 struct CommandSearchDir {
     path: PathBuf,
     explicit: bool,
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 #[derive(Debug, Clone)]
 struct CommandMatch {
     canonical_path: PathBuf,
@@ -3352,7 +3352,7 @@ struct CommandMatch {
     shape: ResolvedExecutableShape,
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn command_search_dirs(
     config: &CommandPoliciesConfig,
     path_env: Option<OsString>,
@@ -3392,7 +3392,7 @@ fn command_search_dirs(
     Ok(dirs)
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn find_command_matches(
     command_name: &str,
     search_dirs: &[CommandSearchDir],
@@ -3433,7 +3433,7 @@ fn find_command_matches(
 /// bytes; a real-world shebang line is always well under this). Kept small
 /// and separate from the hash so the hash itself can stream the whole file
 /// without holding it in memory.
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 const SHAPE_CLASSIFICATION_PREFIX_BYTES: usize = 4096;
 
 /// Resolve `candidate` to a [`CommandMatch`], consulting `cache` (keyed by
@@ -3441,7 +3441,7 @@ const SHAPE_CLASSIFICATION_PREFIX_BYTES: usize = 4096;
 /// second element of the returned tuple carries the freshly computed
 /// `(key, CachedCommandHash)` pair for the caller to persist; `None` means
 /// either a cache hit or no cache in use (pass an empty map to always miss).
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn candidate_command_match(
     candidate: &Path,
     cache: &HashMap<String, CachedCommandHash>,
@@ -3510,7 +3510,7 @@ fn candidate_command_match(
 }
 
 /// Read up to `max_bytes` from the start of `path`, for shape classification.
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn read_command_prefix(path: &Path, max_bytes: usize) -> nono::Result<Vec<u8>> {
     use std::io::Read;
     let mut file = fs::File::open(path).map_err(|err| {
@@ -3530,7 +3530,7 @@ fn read_command_prefix(path: &Path, max_bytes: usize) -> nono::Result<Vec<u8>> {
     Ok(buf)
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 pub(crate) fn classify_executable_shape(
     path: &Path,
     bytes: &[u8],
@@ -3579,7 +3579,7 @@ pub(crate) fn classify_executable_shape(
     })
 }
 
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 fn duplicate_distinct_inode_paths(
     selected: &CommandMatch,
     matches: &[CommandMatch],

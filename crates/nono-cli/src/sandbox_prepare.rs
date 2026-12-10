@@ -585,22 +585,22 @@ pub(crate) struct PreparedSandbox {
     pub(crate) network_approval_defaults: Option<crate::command_policy::ApprovalDefaultsConfig>,
     pub(crate) listen_ports: Vec<u16>,
     pub(crate) capability_elevation: bool,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) af_unix_mediation: crate::profile::LinuxAfUnixMediation,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) sandbox_policy: crate::profile::LinuxSandboxPolicy,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) explicit_sandbox_policy: Option<crate::profile::LinuxSandboxPolicy>,
     /// Opt-in namespace isolation, merged (OR) from the profile and `--isolate`.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) isolate: crate::profile::LinuxIsolateConfig,
     pub(crate) allow_launch_services_active: bool,
     pub(crate) allow_gpu_active: bool,
     /// True when NVIDIA GPU support needs supervisor-mediated writes to
     /// `/proc/<tgid>/task/<tid>/comm` for driver thread naming.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) proc_comm_notify: bool,
     pub(crate) open_url_origins: Vec<String>,
     pub(crate) open_url_allow_localhost: bool,
@@ -817,11 +817,11 @@ fn finalize_prepared_sandbox(
         crate::pack_update_hint::show_pack_update_hints(profile_name, silent);
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     output::print_abi_info(silent);
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     output::print_landlock_scope_policy(&prepared.caps, args.verbose, silent);
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     output::print_isolation(&prepared.isolate, silent);
 
     if !Sandbox::is_supported() {
@@ -978,7 +978,7 @@ pub(crate) fn validate_proxy_conflicts(
 ) -> Result<()> {
     validate_block_net_conflicts(args, prepared)?;
     validate_external_proxy_bypass(args, prepared)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     crate::isolation::validate_config(args, prepared)?;
     Ok(())
 }
@@ -1246,7 +1246,7 @@ fn missing_cwd_prompt_must_fail(
 ///   writes to `/proc/self/task/<tid>/comm` during thread startup to set thread
 ///   names. The write is handled by the seccomp-notify supervisor's
 ///   `proc_comm_notify` fast-path so the broader task subtree stays read-only.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn grant_nvidia_gpu_procfs(caps: &mut CapabilitySet) -> Result<()> {
     for name in ["nvidia", "nvidia-uvm"] {
         let path = std::path::PathBuf::from("/proc/driver").join(name);
@@ -1285,7 +1285,7 @@ fn grant_nvidia_gpu_procfs(caps: &mut CapabilitySet) -> Result<()> {
 /// Deliberately rejects `nvidia-modeset` (display, not compute) and any other
 /// non-enumerated `nvidia-*` suffix. Keep in sync with the comment block in
 /// `maybe_enable_gpu`.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn is_nvidia_compute_device(name: &str) -> bool {
     if name == "nvidiactl" || name == "nvidia-uvm" || name == "nvidia-uvm-tools" {
         return true;
@@ -1296,13 +1296,13 @@ fn is_nvidia_compute_device(name: &str) -> bool {
     false
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub(crate) struct GpuActivation {
     pub(crate) active: bool,
     pub(crate) proc_comm_notify: bool,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub(crate) fn maybe_enable_gpu(
     caps: &mut CapabilitySet,
     cli_requested: bool,
@@ -1471,7 +1471,7 @@ pub(crate) fn print_allow_gpu_warning(silent: bool) {
         eprintln!("  This grants IOKit connections for GPU compute (IOGPU, AGX, IOSurface).");
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         eprintln!(
             "  {}",
@@ -1618,20 +1618,20 @@ pub(crate) fn prepare_sandbox(args: &SandboxArgs, silent: bool) -> Result<Prepar
                 network_approval_defaults: None,
                 listen_ports: Vec::new(),
                 capability_elevation: false,
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy::default(),
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 af_unix_mediation: crate::profile::LinuxAfUnixMediation::default(),
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 sandbox_policy: crate::profile::LinuxSandboxPolicy::default(),
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 explicit_sandbox_policy: None,
                 // A manifest carries no isolation; `--isolate` still applies.
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 isolate: args.isolate_config(),
                 allow_launch_services_active: false,
                 allow_gpu_active: false,
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 proc_comm_notify: false,
                 open_url_origins: Vec::new(),
                 open_url_allow_localhost: false,
@@ -1661,15 +1661,15 @@ pub(crate) fn prepare_sandbox(args: &SandboxArgs, silent: bool) -> Result<Prepar
         capability_elevation,
         approval_backends: profile_approval_backends,
         approval_defaults: profile_approval_defaults,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         wsl2_proxy_policy,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         af_unix_mediation,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         sandbox_policy,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         explicit_sandbox_policy,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         isolate,
         workdir_access: profile_workdir_access,
         rollback_exclude_patterns: profile_rollback_patterns,
@@ -1860,12 +1860,12 @@ pub(crate) fn prepare_sandbox(args: &SandboxArgs, silent: bool) -> Result<Prepar
     )?;
 
     // CLI --sandbox-policy overrides the profile value; both default to Auto.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let sandbox_policy = args.sandbox_policy.unwrap_or(sandbox_policy);
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let explicit_sandbox_policy = args.sandbox_policy.or(explicit_sandbox_policy);
     // CLI --isolate adds to the profile's isolation; it can never remove it.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let isolate = isolate.merge(args.isolate_config());
 
     // GPU access: macOS uses IOKit platform rules (tightened to AGXDeviceUserClient only),
@@ -1876,15 +1876,15 @@ pub(crate) fn prepare_sandbox(args: &SandboxArgs, silent: bool) -> Result<Prepar
         args.allow_gpu,
         loaded_profile.is_none() || profile_allow_gpu,
     )?;
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let gpu_activation = maybe_enable_gpu(
         &mut caps,
         args.allow_gpu,
         loaded_profile.is_none() || profile_allow_gpu,
     )?;
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let allow_gpu_active = gpu_activation.active;
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let proc_comm_notify = gpu_activation.proc_comm_notify;
 
     if !crate::platform_policy::enforced::active(args)
@@ -2056,19 +2056,19 @@ pub(crate) fn prepare_sandbox(args: &SandboxArgs, silent: bool) -> Result<Prepar
             network_approval_defaults: profile_network_approval_defaults,
             listen_ports: profile_listen_ports,
             capability_elevation,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             explicit_sandbox_policy,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate,
             allow_launch_services_active,
             allow_gpu_active,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify,
             open_url_origins,
             open_url_allow_localhost,
@@ -2369,7 +2369,7 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn nvidia_compute_device_predicate_accepts_known_names() {
         for name in [
@@ -2387,7 +2387,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn grant_nvidia_gpu_procfs_keeps_proc_self_task_read_only() {
         // Regression test for the NVIDIA-scoped procfs grants:
@@ -2454,7 +2454,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn nvidia_compute_device_predicate_rejects_non_compute_and_unknown() {
         for name in [
@@ -2964,7 +2964,7 @@ mod tests {
     // cgroup mount to canonicalize a grant over it; skip gracefully if absent.
     // Uses a process-only limit to prove the guard is not memory-specific.
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn cgroup_write_grant_under_a_resource_limit_is_refused() {
         let Ok(grant) = FsCapability::new_dir("/sys/fs/cgroup", AccessMode::Write) else {
             return; // no cgroup mount on this host — nothing to exercise
@@ -3137,19 +3137,19 @@ mod tests {
             network_approval_defaults: None,
             listen_ports: Vec::new(),
             capability_elevation: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy: profile::Wsl2ProxyPolicy::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation: profile::LinuxAfUnixMediation::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: profile::LinuxSandboxPolicy::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             explicit_sandbox_policy: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: Default::default(),
             allow_launch_services_active: false,
             allow_gpu_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify: false,
             open_url_origins: Vec::new(),
             open_url_allow_localhost: false,

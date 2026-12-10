@@ -47,7 +47,7 @@ pub(crate) const KEEPALIVE_RETRIES: u32 = 3;
 ///
 /// The keepalive's whole span: Linux closes a probed connection once this has
 /// passed, so anything shorter would override `KEEPALIVE_RETRIES`.
-#[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+#[cfg(any(target_os = "fuchsia", linux_android))]
 pub(crate) const USER_TIMEOUT: Duration =
     KEEPALIVE_IDLE.saturating_add(KEEPALIVE_INTERVAL.saturating_mul(KEEPALIVE_RETRIES));
 
@@ -65,10 +65,9 @@ fn apply(stream: &TcpStream) -> std::io::Result<()> {
     let socket = socket2::SockRef::from(stream);
     let keepalive = socket2::TcpKeepalive::new().with_time(KEEPALIVE_IDLE);
     #[cfg(any(
-        target_os = "android",
         target_os = "freebsd",
         target_os = "fuchsia",
-        target_os = "linux",
+        linux_android,
         target_os = "netbsd",
         target_vendor = "apple",
         windows,
@@ -77,7 +76,7 @@ fn apply(stream: &TcpStream) -> std::io::Result<()> {
         .with_interval(KEEPALIVE_INTERVAL)
         .with_retries(KEEPALIVE_RETRIES);
     socket.set_tcp_keepalive(&keepalive)?;
-    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    #[cfg(any(target_os = "fuchsia", linux_android))]
     socket.set_tcp_user_timeout(Some(USER_TIMEOUT))?;
     Ok(())
 }
@@ -94,10 +93,9 @@ pub(crate) fn assert_liveness(stream: &TcpStream) {
     assert!(socket.keepalive().unwrap(), "SO_KEEPALIVE not set");
     assert_eq!(socket.tcp_keepalive_time().unwrap(), KEEPALIVE_IDLE);
     #[cfg(any(
-        target_os = "android",
         target_os = "freebsd",
         target_os = "fuchsia",
-        target_os = "linux",
+        linux_android,
         target_os = "netbsd",
         target_vendor = "apple",
     ))]
@@ -105,7 +103,7 @@ pub(crate) fn assert_liveness(stream: &TcpStream) {
         assert_eq!(socket.tcp_keepalive_interval().unwrap(), KEEPALIVE_INTERVAL);
         assert_eq!(socket.tcp_keepalive_retries().unwrap(), KEEPALIVE_RETRIES);
     }
-    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    #[cfg(any(target_os = "fuchsia", linux_android))]
     assert_eq!(socket.tcp_user_timeout().unwrap(), Some(USER_TIMEOUT));
 }
 
@@ -129,7 +127,7 @@ mod tests {
         assert_liveness(&stream);
     }
 
-    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    #[cfg(any(target_os = "fuchsia", linux_android))]
     #[test]
     fn user_timeout_spans_the_keepalive() {
         assert_eq!(USER_TIMEOUT, Duration::from_secs(60));

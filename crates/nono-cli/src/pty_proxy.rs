@@ -251,7 +251,7 @@ fn foreground_executable(pgid: i32) -> Option<String> {
     if pgid <= 0 {
         return None;
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         std::fs::read_link(format!("/proc/{pgid}/exe"))
             .ok()
@@ -270,7 +270,7 @@ fn foreground_executable(pgid: i32) -> Option<String> {
         buf.truncate(usize::try_from(len).ok()?);
         Some(String::from_utf8_lossy(&buf).into_owned())
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     {
         None
     }

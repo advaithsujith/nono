@@ -83,9 +83,9 @@ pub(crate) fn open_url_in_browser(
 ) -> std::result::Result<(), String> {
     #[cfg(target_os = "macos")]
     const BROWSER_OPENER: &str = "open";
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     const BROWSER_OPENER: &str = "xdg-open";
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", linux_android))]
     let safe_path = nono::safe_broker_path_for_binary(
         &std::env::var("PATH").unwrap_or_default(),
         BROWSER_OPENER,
@@ -107,7 +107,7 @@ pub(crate) fn open_url_in_browser(
         .stderr(std::process::Stdio::null())
         .status();
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let result = std::process::Command::new("xdg-open")
         .arg(url)
         .env("PATH", &safe_path)
@@ -116,7 +116,7 @@ pub(crate) fn open_url_in_browser(
         .stderr(std::process::Stdio::null())
         .status();
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", linux_android)))]
     let result: std::result::Result<std::process::ExitStatus, std::io::Error> =
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
@@ -206,7 +206,7 @@ mod tests {
     /// `open_url_in_browser` doesn't execute it. A real fallback binary
     /// sits in a separate, non-granted directory so the sanitized PATH still
     /// resolves to something real.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", linux_android))]
     #[test]
     fn open_url_in_browser_skips_trojan_in_writable_path_dir() {
         use nono::{AccessMode, CapabilitySource, FsCapability};
@@ -214,7 +214,7 @@ mod tests {
 
         #[cfg(target_os = "macos")]
         const OPENER: &str = "open";
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         const OPENER: &str = "xdg-open";
 
         let root = tempfile::tempdir().expect("tempdir");
@@ -280,7 +280,7 @@ mod tests {
         );
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", linux_android))]
     #[test]
     fn open_url_in_browser_rejects_empty_sanitized_path() {
         use nono::{AccessMode, CapabilitySource, FsCapability};

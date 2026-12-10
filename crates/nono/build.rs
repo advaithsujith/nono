@@ -8,6 +8,17 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
+    // Linux and Android share the same kernel sandbox primitives (Landlock,
+    // seccomp), but Rust reports Android as `target_os = "android"`. Expose a
+    // single `linux_android` cfg covering both.
+    println!("cargo::rustc-check-cfg=cfg(linux_android)");
+    if matches!(
+        env::var("CARGO_CFG_TARGET_OS").as_deref(),
+        Ok("linux" | "android")
+    ) {
+        println!("cargo::rustc-cfg=linux_android");
+    }
+
     println!("cargo:rerun-if-changed=schema/capability-manifest.schema.json");
 
     let out_dir = env::var("OUT_DIR").expect("OUT_DIR not set");

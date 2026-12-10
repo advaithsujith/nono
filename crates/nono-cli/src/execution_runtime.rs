@@ -21,12 +21,12 @@ fn apply_pre_fork_sandbox(
     strategy: exec_strategy::ExecStrategy,
     caps: &CapabilitySet,
     silent: bool,
-    #[cfg(target_os = "linux")] sandbox_policy: crate::profile::LinuxSandboxPolicy,
+    #[cfg(linux_android)] sandbox_policy: crate::profile::LinuxSandboxPolicy,
 ) -> Result<()> {
     if matches!(strategy, exec_strategy::ExecStrategy::Direct) {
         output::print_applying_sandbox(silent);
 
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         {
             use crate::profile::LinuxSandboxPolicy;
             let detected = Sandbox::detect_abi()?;
@@ -53,7 +53,7 @@ fn apply_pre_fork_sandbox(
             }
         }
 
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(linux_android))]
         {
             Sandbox::apply_auto(caps)?;
         }
@@ -351,7 +351,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
         &domain_endpoints,
         &flags,
     );
-    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    #[cfg_attr(not(linux_android), allow(unused_mut))]
     let mut cap_file = cap_file;
     let cap_file_path = cap_file
         .as_ref()
@@ -408,15 +408,15 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
         secret_registry.register(&secret.env_var, secret.value.as_str());
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let shared_broker = crate::tool_sandbox::token_broker::new_shared_broker();
     let active_proxy = start_proxy_runtime(
         network,
         &mut caps,
         &secret_registry,
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(linux_android, target_os = "macos"))]
         Some(shared_broker.clone()),
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(linux_android, target_os = "macos")))]
         None,
     )?;
     let proxy_env_vars = active_proxy.env_vars;
@@ -453,7 +453,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
         launch_cwd.as_deref(),
     );
     let host_pwd = exec_strategy::env_sanitization::host_pwd_before_sandbox(launch_cwd.as_deref());
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let tool_sandbox_runtime = if let Some(command_policies) = flags
         .command_policies
         .as_ref()
@@ -521,22 +521,22 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
     } else {
         None
     };
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     let tool_sandbox_runtime: Option<crate::tool_sandbox::PreparedToolSandboxRuntime> = None;
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let tool_sandbox_initial_shim = tool_sandbox_runtime
         .as_ref()
         .and_then(|runtime| runtime.shim_for_initial_command(&program_display))
         .map(std::path::Path::to_path_buf);
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let exec_resolved_program = tool_sandbox_initial_shim
         .clone()
         .unwrap_or_else(|| resolved_program.clone());
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     let exec_resolved_program = resolved_program.clone();
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     if let Some(runtime) = tool_sandbox_runtime.as_ref()
         && let Some(err) = runtime.validate_initial_exec(&program_display, &resolved_program)?
     {
@@ -563,7 +563,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
         strategy,
         &caps,
         flags.silent,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         flags.sandbox_policy,
     )?;
 
@@ -607,13 +607,13 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
     #[cfg(not(unix))]
     let hook_env_vars_owned: Vec<(String, String)> = Vec::new();
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let brokered_secret_env_vars = if let Some(runtime) = tool_sandbox_runtime.as_ref() {
         runtime.broker_secret_env_vars(&loaded_secrets)?
     } else {
         Vec::new()
     };
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let mut env_vars: Vec<(&str, &str)> = if tool_sandbox_runtime.is_some() {
         brokered_secret_env_vars
             .iter()
@@ -625,7 +625,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
             .map(|secret| (secret.env_var.as_str(), secret.value.as_str()))
             .collect()
     };
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     let mut env_vars: Vec<(&str, &str)> = loaded_secrets
         .iter()
         .map(|secret| (secret.env_var.as_str(), secret.value.as_str()))
@@ -633,12 +633,12 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
     for (key, value) in &proxy_env_vars {
         env_vars.push((key.as_str(), value.as_str()));
     }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let tool_sandbox_env_vars = tool_sandbox_runtime
         .as_ref()
         .map(crate::tool_sandbox::PreparedToolSandboxRuntime::env_overrides)
         .unwrap_or_default();
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     for (key, value) in &tool_sandbox_env_vars {
         env_vars.push((key.as_str(), value.as_str()));
     }
@@ -660,7 +660,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
         strategy, threading
     );
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let seccomp_proxy_fallback = {
         let needs_proxy = matches!(caps.network_mode(), nono::NetworkMode::ProxyOnly { .. });
         // Landlock policy opts out of seccomp-notify entirely (see its docs);
@@ -713,7 +713,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
 
     // Opt-in namespace isolation: validated against the final network mode
     // and probed on this host before anything is forked. Never downgraded.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let namespaces = if flags.isolate.is_empty() {
         None
     } else {
@@ -721,7 +721,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
     };
     // The mount mask is built from the final capability set, so every grant
     // (including the sandbox state file) is re-bound through the masks.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let mount_mask = if namespaces
         .as_ref()
         .is_some_and(nono::NamespaceSpec::has_mounts)
@@ -748,13 +748,13 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
     // TCP to its own loopback, so the supervisor's connect destination check
     // (which allows only localhost:<proxy port>) is lifted with the Landlock
     // TCP rules. Derived from the probed spec, never from the request alone.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let seccomp_proxy_fallback = seccomp_proxy_fallback
         && !namespaces
             .as_ref()
             .is_some_and(|spec| spec.has_network() && spec.loopback_tcp_enabled());
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if flags.af_unix_mediation.is_pathname() && nono::sandbox::is_wsl2() {
         return Err(NonoError::SandboxInit(
             "WSL2: linux.af_unix_mediation = \"pathname\" requires seccomp user notification, \
@@ -764,7 +764,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
         ));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if flags.proc_comm_notify && nono::sandbox::is_wsl2() {
         return Err(NonoError::SandboxInit(
             "WSL2: NVIDIA GPU thread-name mediation requires seccomp user notification, \
@@ -812,26 +812,26 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
                 program: recommended_program_name,
                 recommended_profile: known_pack_profile.map(|(pack_ref, _)| pack_ref),
             }),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         seccomp_policy: exec_strategy::SeccompPolicy {
             capability_elevation: flags.capability_elevation,
             proxy_fallback: seccomp_proxy_fallback,
             af_unix_mediation: flags.af_unix_mediation.is_pathname(),
             proc_comm_notify: flags.proc_comm_notify,
         },
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         sandbox_policy: flags.sandbox_policy,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         namespaces,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         mount_mask: mount_mask.as_ref(),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         scoped_proxy_handles: &scoped_proxy_handles,
         allowed_env_vars: flags.allowed_env_vars,
         denied_env_vars: flags.denied_env_vars,
         case_insensitive_env_vars: flags.case_insensitive_env_vars,
         set_vars: flags.set_vars.unwrap_or_default(),
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(linux_android, target_os = "macos"))]
         tool_sandbox_runtime: tool_sandbox_runtime.as_ref(),
     };
 
@@ -882,7 +882,7 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
                 redaction_policy: &flags.redaction_policy,
                 approval_backend,
                 concurrent_approvals,
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 network_denial_audit: flags.network_denial_audit,
                 silent: flags.silent,
                 secret_registry,
@@ -927,12 +927,12 @@ pub(crate) fn execute_sandboxed(plan: LaunchPlan) -> Result<()> {
 }
 
 fn validate_command_policy_execution_support() -> Result<()> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     {
         Ok(())
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     {
         Err(NonoError::UnsupportedPlatform(
             "command policies are only supported on Linux and macOS".to_string(),
@@ -945,9 +945,9 @@ fn validate_command_policy_execution_support() -> Result<()> {
 struct CapabilityStateFile {
     path: std::path::PathBuf,
     // Only the Linux mount mask is recorded after the file is written.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     file: std::fs::File,
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     state: sandbox_state::SandboxState,
 }
 
@@ -972,13 +972,13 @@ fn write_capability_state_file(
         .network
         .proxy_options()
         .is_some_and(|proxy| !proxy.network_approval_backends.is_empty());
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let linux_af_unix_mediation = flags.af_unix_mediation.is_pathname();
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     let linux_af_unix_mediation = false;
     state.pathname_socket_enforcement =
         sandbox_state::pathname_socket_enforcement(linux_af_unix_mediation);
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if !flags.isolate.is_empty() {
         state.isolation = Some(sandbox_state::IsolationState {
             namespaces: flags
@@ -1226,7 +1226,7 @@ mod tests {
         assert_eq!(identity.sha256.as_bytes(), &<[u8; 32]>::from(expected));
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     #[test]
     fn command_policy_execution_supported_on_current_platform() {
         assert!(validate_command_policy_execution_support().is_ok());

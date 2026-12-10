@@ -4034,7 +4034,7 @@ mod tests {
     /// An added listener is served with the proxy's own state: an
     /// unauthenticated forward request gets the same 407 as on the primary
     /// listener. Uses 127.0.0.2 to share the proxy's port number in one netns.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_add_listener_serves_with_proxy_state() {
         let handle = start(ProxyConfig::default()).await.unwrap();

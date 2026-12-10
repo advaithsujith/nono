@@ -12,7 +12,7 @@ use nono_proxy::oauth_capture::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -317,7 +317,7 @@ impl CommandStore {
         if let Some(home) = &self.home {
             command.env("HOME", home);
         }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(linux_android, target_os = "macos"))]
         command.process_group(0);
         crate::owned_children::spawn(&mut command).map_err(|_| failed())
     }
@@ -370,7 +370,7 @@ impl CommandStore {
             }
             Ok(_) => Err(failed()),
             Err(err) => {
-                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                #[cfg(any(linux_android, target_os = "macos"))]
                 {
                     use nix::sys::signal::{Signal, killpg};
                     use nix::unistd::Pid;
@@ -487,7 +487,7 @@ mod tests {
         assert_eq!(command_scope, scope(&proxy));
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     #[tokio::test]
     async fn command_timeout_stops_descendant_after_helper_exits() {
         use std::os::fd::AsFd;

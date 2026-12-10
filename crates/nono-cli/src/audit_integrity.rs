@@ -6,7 +6,7 @@ pub(crate) use nono::audit::{
 
 #[cfg(test)]
 pub(crate) use nono::audit::AUDIT_HASH_ALGORITHM;
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 pub(crate) use nono::audit::SandboxRuntimeAuditEvent;
 
 #[cfg(test)]

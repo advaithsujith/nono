@@ -2904,10 +2904,10 @@ fn route_upstream_host_pattern(route: &nono_proxy::config::RouteConfig) -> Resul
         })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 struct TokenBrokerNonceResolver(crate::tool_sandbox::token_broker::SharedBroker);
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 impl nono_proxy::NonceResolver for TokenBrokerNonceResolver {
     fn resolve(&self, nonce: &str, consumer: &str) -> Option<Zeroizing<Vec<u8>>> {
         self.0.lock().ok()?.resolve_nonce(nonce, consumer)
@@ -3095,10 +3095,10 @@ pub(crate) fn start_proxy_runtime(
     intent: &NetworkIntent,
     caps: &mut CapabilitySet,
     secret_registry: &nono_proxy::SecretRegistry,
-    #[cfg(any(target_os = "linux", target_os = "macos"))] shared_broker: Option<
+    #[cfg(any(linux_android, target_os = "macos"))] shared_broker: Option<
         crate::tool_sandbox::token_broker::SharedBroker,
     >,
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))] _shared_broker: Option<()>,
+    #[cfg(not(any(linux_android, target_os = "macos")))] _shared_broker: Option<()>,
 ) -> Result<ActiveProxyRuntime> {
     let NetworkIntent::ProxyFiltered(proxy) = intent else {
         return Ok(ActiveProxyRuntime {
@@ -3181,10 +3181,10 @@ pub(crate) fn start_proxy_runtime(
         proxy.session_socket_auth,
         Some(secret_registry.clone()),
     )?;
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let nonce_resolver: Option<Arc<dyn nono_proxy::NonceResolver>> = shared_broker
         .map(|b| -> Arc<dyn nono_proxy::NonceResolver> { Arc::new(TokenBrokerNonceResolver(b)) });
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     let nonce_resolver: Option<Arc<dyn nono_proxy::NonceResolver>> = None;
 
     let handle = rt
@@ -4513,19 +4513,19 @@ mod tests {
             network_approval_defaults: None,
             listen_ports: Vec::new(),
             capability_elevation: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy::Error,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation: crate::profile::LinuxAfUnixMediation::Off,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: crate::profile::LinuxSandboxPolicy::Auto,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             explicit_sandbox_policy: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: Default::default(),
             allow_launch_services_active: false,
             allow_gpu_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify: false,
             open_url_origins: Vec::new(),
             open_url_allow_localhost: false,
@@ -4598,19 +4598,19 @@ mod tests {
             network_approval_defaults: None,
             listen_ports: Vec::new(),
             capability_elevation: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy::Error,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation: crate::profile::LinuxAfUnixMediation::Off,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: crate::profile::LinuxSandboxPolicy::Auto,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             explicit_sandbox_policy: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: Default::default(),
             allow_launch_services_active: false,
             allow_gpu_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify: false,
             open_url_origins: Vec::new(),
             open_url_allow_localhost: false,
@@ -4678,19 +4678,19 @@ mod tests {
             network_approval_defaults: None,
             listen_ports: Vec::new(),
             capability_elevation: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             wsl2_proxy_policy: crate::profile::Wsl2ProxyPolicy::Error,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             af_unix_mediation: crate::profile::LinuxAfUnixMediation::Off,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             sandbox_policy: crate::profile::LinuxSandboxPolicy::Auto,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             explicit_sandbox_policy: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             isolate: Default::default(),
             allow_launch_services_active: false,
             allow_gpu_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proc_comm_notify: false,
             open_url_origins: Vec::new(),
             open_url_allow_localhost: false,
@@ -5326,7 +5326,7 @@ mod tests {
         assert!(values.contains(&("corp:X-Api-Key".to_string(), "corp-api-key-2".to_string())));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     mod orphan_reap_tests {
         use super::*;
         use std::sync::atomic::AtomicUsize;

@@ -369,7 +369,7 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn linux_isolation_is_recorded() {
         let cli = parse(&["nono", "run", "--isolate", "ipc", "--", "echo"], &[]);

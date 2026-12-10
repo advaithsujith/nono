@@ -8,7 +8,7 @@ use crate::policy;
 use crate::profile::{Profile, expand_vars};
 use crate::protected_paths::{self, ProtectedRoots};
 use crate::query_ext::is_sensitive_root;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 use crate::tool_sandbox::dynamic_providers::expand_dynamic_tokens;
 
 /// Expand a profile path template: arbitrary `$VAR` tokens from the process
@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
 
 // Platform-specific cfg fallbacks (placed here after all use statements)
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(linux_android, target_os = "macos")))]
 fn expand_dynamic_tokens(
     entries: &[String],
     _workdir: Option<&Path>,
@@ -1455,7 +1455,7 @@ mod tests {
         });
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_from_args_skips_linux_temp_root_when_home_is_nested() {
         // Use `keep()` so the temp dir is NOT auto-deleted. Tests that call
@@ -2160,7 +2160,7 @@ mod tests {
     /// fix exposes `PreparedCaps::deny_paths` so the caller can re-run
     /// `validate_deny_overlaps` against the full set of grants and fail closed
     /// on Linux.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_prepared_caps_deny_paths_catch_post_profile_cwd_overlap() {
         let dir = tempdir().expect("tmpdir");
@@ -2223,7 +2223,7 @@ mod tests {
         });
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_from_profile_policy_add_deny_access_participates_in_overlap_validation() {
         let dir = tempdir().expect("tmpdir");
@@ -2260,7 +2260,7 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_from_profile_policy_add_deny_access_tracks_symlink_target_for_overlap_validation() {
         let dir = tempdir().expect("tmpdir");

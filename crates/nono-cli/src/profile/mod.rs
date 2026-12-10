@@ -2380,7 +2380,7 @@ pub enum LinuxAfUnixMediation {
 }
 
 impl LinuxAfUnixMediation {
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     #[must_use]
     pub fn is_pathname(self) -> bool {
         matches!(self, LinuxAfUnixMediation::Pathname)
@@ -2441,7 +2441,7 @@ pub struct NetworkDenialAuditConfig {
 ///
 /// Only consumed by the Linux seccomp supervisor; other platforms still
 /// parse and validate it so a profile behaves the same everywhere.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(linux_android), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NetworkDenialAuditLimits {
     pub rate_per_sec: u32,
@@ -2645,7 +2645,7 @@ impl LinuxIsolateConfig {
     }
 
     /// Short names of the requested namespaces, for diagnostics.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[must_use]
     pub fn labels(&self) -> Vec<&'static str> {
         [
@@ -8371,7 +8371,7 @@ mod tests {
         )
         .expect("parse");
         assert!(base.linux.isolate.mounts);
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         assert_eq!(base.linux.isolate.labels(), vec!["mounts"]);
         let child: Profile = serde_json::from_str(
             r#"{"meta":{"name":"child"},"linux":{"isolate":{"mounts":false,"extra_masks":["/opt/b.sock","/opt/c.sock"]}}}"#,
@@ -8408,7 +8408,7 @@ mod tests {
         )
         .expect("parse");
         assert!(profile.linux.isolate.loopback);
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         assert_eq!(profile.linux.isolate.labels(), vec!["net", "loopback"]);
 
         let mut base = base_profile();

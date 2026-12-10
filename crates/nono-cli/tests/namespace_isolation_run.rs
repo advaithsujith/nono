@@ -4,9 +4,12 @@
 //! (for example inside a default Docker seccomp profile, or under Ubuntu's
 //! AppArmor userns restriction), detected from nono's own startup refusal.
 
-#![cfg(target_os = "linux")]
+#![cfg(linux_android)]
 
 use nono_test_support::{Argv, Completed, nono_test};
+#[cfg(target_os = "android")]
+use std::os::android::net::SocketAddrExt;
+#[cfg(target_os = "linux")]
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener};
 use std::process::Command;

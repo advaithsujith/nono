@@ -737,11 +737,25 @@ fn openat2(dirfd: RawFd, path: &CString, flags: libc::c_int) -> StepResult<RawFd
     }
 }
 
+/// The libc crate does not export `SYS_fstat` for aarch64/riscv64 Android,
+/// although the kernel syscall number (asm-generic table) is the same as on
+/// Linux for those architectures.
+#[cfg(all(
+    target_os = "android",
+    any(target_arch = "aarch64", target_arch = "riscv64")
+))]
+const SYS_FSTAT: libc::c_long = 80;
+#[cfg(not(all(
+    target_os = "android",
+    any(target_arch = "aarch64", target_arch = "riscv64")
+)))]
+const SYS_FSTAT: libc::c_long = libc::SYS_fstat;
+
 fn fstat(fd: RawFd) -> StepResult<libc::stat> {
     // SAFETY: zeroed stat is valid storage for the kernel to fill.
     let mut stat: libc::stat = unsafe { std::mem::zeroed() };
     // SAFETY: `stat` is live stack storage; `fd` is open.
-    if unsafe { libc::syscall(libc::SYS_fstat, fd, &mut stat as *mut libc::stat) } < 0 {
+    if unsafe { libc::syscall(SYS_FSTAT, fd, &mut stat as *mut libc::stat) } < 0 {
         return Err((MountMaskStep::Verify, raw_errno()));
     }
     Ok(stat)

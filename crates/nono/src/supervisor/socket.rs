@@ -187,7 +187,7 @@ impl SupervisorSocket {
     /// by the AF_UNIX BPF filter). In a `CLONE_FILES` bootstrap the number is
     /// a borrowed shared table slot until the child reports `DETACHED`; the
     /// legacy handoff can instead duplicate it with `pidfd_getfd`.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn recv_raw_fd_number(&self) -> Result<std::os::unix::io::RawFd> {
         let mut bytes = [0u8; 4];
         (&self.stream).read_exact(&mut bytes).map_err(|e| {
@@ -396,7 +396,7 @@ pub fn recv_fd_via_socket(sock_fd: RawFd) -> Result<OwnedFd> {
 
 #[doc(hidden)]
 pub fn peer_credentials(sock_fd: RawFd) -> Result<PeerCredentials> {
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         use libc::{SO_PEERCRED, SOL_SOCKET, getsockopt, socklen_t, ucred};
 
@@ -466,7 +466,7 @@ pub fn peer_credentials(sock_fd: RawFd) -> Result<PeerCredentials> {
         })
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     {
         Err(NonoError::UnsupportedPlatform(
             "Peer credential lookup not supported on this platform".to_string(),
@@ -492,7 +492,7 @@ fn check_peer_uid(stream: &UnixStream, label: &str) -> Result<()> {
 }
 
 #[doc(hidden)]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn peer_in_same_user_namespace(peer_pid: u32) -> Result<bool> {
     let current_ns = std::fs::read_link("/proc/self/ns/user").map_err(|e| {
         NonoError::SandboxInit(format!("Failed to read current user namespace: {e}"))
@@ -506,7 +506,7 @@ pub fn peer_in_same_user_namespace(peer_pid: u32) -> Result<bool> {
 }
 
 #[doc(hidden)]
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(linux_android))]
 pub fn peer_in_same_user_namespace(_peer_pid: u32) -> Result<bool> {
     Ok(true)
 }

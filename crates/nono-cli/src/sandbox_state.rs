@@ -104,7 +104,7 @@ pub enum PathnameSocketEnforcement {
 pub fn pathname_socket_enforcement(
     linux_mediation_enabled: bool,
 ) -> Option<PathnameSocketEnforcement> {
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         Some(if linux_mediation_enabled {
             PathnameSocketEnforcement::LinuxAllowlist
@@ -117,7 +117,7 @@ pub fn pathname_socket_enforcement(
         let _ = linux_mediation_enabled;
         Some(PathnameSocketEnforcement::MacosSeatbelt)
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     {
         let _ = linux_mediation_enabled;
         None
@@ -220,7 +220,7 @@ pub struct FsCapState {
 /// start can be recorded, as a `(dev, ino)` pair — one is meaningless
 /// without the other. Landlock is the only backend that binds rules to
 /// inodes (macOS Seatbelt rules are path-based), so this is Linux-only.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn grant_time_inode(cap: &nono::FsCapability) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     if !cap.is_file {
@@ -231,7 +231,7 @@ fn grant_time_inode(cap: &nono::FsCapability) -> Option<(u64, u64)> {
         .map(|md| (md.dev(), md.ino()))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(linux_android))]
 fn grant_time_inode(_cap: &nono::FsCapability) -> Option<(u64, u64)> {
     None
 }
@@ -368,7 +368,7 @@ impl SandboxState {
     /// Replace the contents of a state file created by
     /// [`create_file`](Self::create_file), through its open handle, so the
     /// path is never re-resolved.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     pub fn rewrite(&self, file: &mut std::fs::File, path: &std::path::Path) -> Result<()> {
         use std::io::{Seek, SeekFrom};
         let json = serde_json::to_string_pretty(self).map_err(|e| {
@@ -478,7 +478,7 @@ fn parse_capability_source(source: Option<&str>) -> Result<CapabilitySource> {
 }
 
 /// `/proc/self` prefix under which any path is PID-relative
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const PROC_SELF_PREFIX: &str = "/proc/self";
 
 /// A grant's `original` path is PID-relative — and so legitimately
@@ -488,7 +488,7 @@ const PROC_SELF_PREFIX: &str = "/proc/self";
 /// `/proc/self`. Several of the Linux platform grants resolve via /proc/self,
 /// and these are expected to vary from process to process since these reflect
 /// the process state, and not the sandbox state.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn is_volatile_alias(original: &str) -> bool {
     let path = Path::new(original);
 
@@ -505,7 +505,7 @@ fn is_volatile_alias(original: &str) -> bool {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(linux_android))]
 fn is_volatile_alias(_original: &str) -> bool {
     false
 }
@@ -995,7 +995,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_from_caps_records_inode_for_file_grants_only() {
         use std::os::unix::fs::MetadataExt;
 
@@ -1206,7 +1206,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_tolerates_stdio_alias_drift_to_dev_null() {
         // Mirrors https://github.com/nolabs-ai/nono/issues/1647: a grant
         // recorded via a `/dev/stdin`-style alias resolved to the PTY slave
@@ -1234,7 +1234,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_tolerates_stdio_alias_drift_between_ptys() {
         // Each `nono`-launched sandbox opens its own PTY, so two processes
         // consulting the same capability state file can legitimately see
@@ -1258,7 +1258,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_tolerates_dev_fd_alias_drift_across_pids() {
         // `/dev/fd` resolves through `/proc/self`, which always follows the
         // *current* PID, so it necessarily differs between the launching
@@ -1284,7 +1284,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_rejects_drift_for_symlink_not_into_proc_self() {
         // A symlink that happens to point somewhere else entirely (not
         // `/proc/self`) must not be swept up as volatile just because it's
@@ -1312,7 +1312,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_rejects_drift_for_relative_symlink_into_proc_self_lookalike() {
         // A relative symlink target never matches the absolute
         // `/proc/self` prefix (an absolute and a relative path can never
@@ -1338,7 +1338,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_tolerates_bare_proc_self_alias_drift_across_pids() {
         // Regression test: a grant recorded via the bare `/proc/self` alias
         // (distinct from `/proc/self/fd`) canonicalizes straight to
@@ -1359,7 +1359,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_tolerates_any_proc_self_subpath_drift_across_pids() {
         // Any path under /proc/self (not just /proc/self/fd) is PID-relative,
         // e.g. /proc/self/exe, /proc/self/status, /proc/self/cwd.
@@ -1378,7 +1378,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_validate_restored_path_rejects_drift_for_proc_self_lookalike() {
         // `/proc/selfish` is not a descendant of `/proc/self` by path
         // components, so it must not be swept up by the prefix match.
@@ -1398,7 +1398,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     fn test_validate_restored_path_rejects_stdio_alias_drift_on_non_linux() {
         // On non-Linux platforms `is_volatile_alias` is unconditionally
         // `false` (these process-relative aliases are never granted there —

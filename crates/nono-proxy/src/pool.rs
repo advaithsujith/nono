@@ -201,7 +201,7 @@ fn build_pooled_client(
     http.set_keepalive(Some(crate::upstream_socket::KEEPALIVE_IDLE));
     http.set_keepalive_interval(Some(crate::upstream_socket::KEEPALIVE_INTERVAL));
     http.set_keepalive_retries(Some(crate::upstream_socket::KEEPALIVE_RETRIES));
-    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    #[cfg(any(target_os = "fuchsia", linux_android))]
     http.set_tcp_user_timeout(Some(crate::upstream_socket::USER_TIMEOUT));
 
     let builder = hyper_rustls::HttpsConnectorBuilder::new()

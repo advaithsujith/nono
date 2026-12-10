@@ -10,10 +10,10 @@
 //! until `exec()`. This module carefully prepares all data in the parent (where
 //! allocation is safe) and uses only raw libc calls in the child.
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod clone_files;
 pub(crate) mod env_sanitization;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod supervisor_linux;
 
 use crate::diagnostic::{DiagnosticFormatter, DiagnosticMode};
@@ -21,7 +21,7 @@ use crate::startup_prompt::{notify_startup_termination_for_child, print_terminal
 use crate::{DETACHED_CWD_PROMPT_RESPONSE_ENV, DETACHED_LAUNCH_ENV, DETACHED_SESSION_ID_ENV};
 use nix::libc;
 use nix::sys::signal::{self, Signal};
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use nix::sys::wait::{Id, waitid};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::{ForkResult, Pid, fork};
@@ -44,9 +44,9 @@ use std::time::{Duration, Instant};
 use tracing::{debug, info, warn};
 
 pub(crate) use env_sanitization::is_dangerous_env_var;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub(crate) use env_sanitization::is_env_var_allowed;
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, linux_android, target_os = "macos"))]
 pub(crate) use env_sanitization::matches_env_var_patterns;
 pub(crate) use env_sanitization::validate_env_var_patterns;
 pub(crate) use env_sanitization::validate_set_vars;
@@ -220,7 +220,7 @@ pub enum ExecStrategy {
 /// Constructed once in `execution_runtime` from the raw profile and CLI inputs,
 /// then threaded through `ExecConfig` → `SupervisorConfig` as a single field.
 /// All consumers call the predicate methods rather than combining raw flags.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SeccompPolicy {
     /// Route unrecognised openat paths to the user-facing approval backend.
@@ -237,7 +237,7 @@ pub struct SeccompPolicy {
     pub proc_comm_notify: bool,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 impl SeccompPolicy {
     /// Whether to install and receive an openat seccomp-notify fd.
     pub fn needs_openat_notify(self) -> bool {
@@ -256,10 +256,23 @@ impl SeccompPolicy {
     }
 }
 
+/// Set `PR_SET_DUMPABLE(0)` on the calling process.
+///
+/// Calls libc directly because `nix::sys::prctl` is only built for
+/// `target_os = "linux"`, not Android. Allocation-free, so it is safe to call
+/// in a forked child.
+#[cfg(linux_android)]
+fn set_not_dumpable() -> nix::Result<()> {
+    // SAFETY: PR_SET_DUMPABLE takes only integer arguments and touches no
+    // caller memory.
+    let res = unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0 as libc::c_ulong, 0, 0, 0) };
+    nix::errno::Errno::result(res).map(drop)
+}
+
 /// Whether the child must be launched through the raw-clone bootstrap:
 /// network notifications need its listener handoff, and namespace isolation
 /// needs its synchronized parent/child id-map step.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn uses_clone_bootstrap(config: &ExecConfig<'_>) -> bool {
     config.seccomp_policy.needs_network_notify() || config.namespaces.is_some()
 }
@@ -308,23 +321,23 @@ pub struct ExecConfig<'a> {
     pub show_approval_view: bool,
     /// Seccomp-notify policy for this session. Controls which notify fds are
     /// installed in the child and how the supervisor handles their events.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub seccomp_policy: SeccompPolicy,
     /// Linux network enforcement backend for this session.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub sandbox_policy: crate::profile::LinuxSandboxPolicy,
     /// Opt-in namespace isolation (NEP-0004). When set, the child is launched
     /// through the raw-clone bootstrap, which enters these namespaces before
     /// Landlock and seccomp apply. Partial application is fatal.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub namespaces: Option<nono::NamespaceSpec>,
     /// Mount masks applied in the child's new mount namespace, after the id
     /// maps are written and before Landlock. Present exactly when
     /// `namespaces` requests a mount namespace.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub mount_mask: Option<&'a nono::PreparedMountMask>,
     /// Command-scoped proxies, bridged into the session network namespace for mediated commands.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub scoped_proxy_handles: &'a [nono_proxy::server::ProxyHandle],
     /// Allow-list of environment variable names. When set, only variables
     /// matching a glob pattern (e.g. `"AWS_*"`, `"*_TOKEN"`, `"*SECRET*"`) are
@@ -343,7 +356,7 @@ pub struct ExecConfig<'a> {
     pub set_vars: Vec<(String, String)>,
     /// Prepared command-mediation runtime. When present, the session sandbox gets shims on PATH
     /// and an additional Linux execute-only Landlock gate.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     pub tool_sandbox_runtime: Option<&'a crate::tool_sandbox::PreparedToolSandboxRuntime>,
 }
 
@@ -377,7 +390,7 @@ pub struct SupervisorConfig<'a> {
     /// several requests at once. The Linux supervisor then decides file-open
     /// approvals on worker threads, so one slow decision does not stall every
     /// other trapped open in the sandbox.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     pub concurrent_approval_backend: Option<Arc<dyn ApprovalBackend>>,
     /// Session identifier used for audit correlation.
     pub session_id: &'a str,
@@ -398,7 +411,7 @@ pub struct SupervisorConfig<'a> {
     /// Optional append-only audit recorder for supervisor events.
     pub audit_recorder: Option<Arc<Mutex<crate::audit_integrity::AuditRecorder>>>,
     /// Optional in-memory network/IPC audit events persisted into session metadata.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     pub network_audit_events: Option<&'a Mutex<Vec<nono_proxy::audit::BufferedAuditEvent>>>,
     /// Running proxy handle, used to snapshot network denial events for the
     /// diagnostic footer. Read-only here: session finalization performs the
@@ -410,27 +423,27 @@ pub struct SupervisorConfig<'a> {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub allow_launch_services_active: bool,
     /// Seccomp-notify policy for this session.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub seccomp_policy: SeccompPolicy,
     /// Proxy port allowed for seccomp proxy-only fallback (0 = not active).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub proxy_port: u16,
     /// Bind ports allowed for seccomp proxy-only fallback.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub proxy_bind_ports: Vec<u16>,
     /// Inclusive bind port ranges allowed for seccomp proxy-only fallback.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub proxy_bind_port_ranges: Vec<(u16, u16)>,
     /// Budget for recording denied network syscalls individually.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub network_denial_audit: crate::profile::NetworkDenialAuditLimits,
     /// Pathname AF_UNIX socket grants enforced by the seccomp supervisor when
     /// `linux.af_unix_mediation = "pathname"` is enabled. Unused in proxy-only
     /// mode without that opt-in, where AF_UNIX passes through (issue #1901).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub unix_socket_allowlist: &'a [nono::UnixSocketCapability],
     /// Prepared command-mediation runtime listener for command-policy shim requests.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     pub tool_sandbox_runtime: Option<&'a crate::tool_sandbox::PreparedToolSandboxRuntime>,
 }
 
@@ -607,7 +620,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
 ) -> Result<i32> {
     // Used only by the Linux self-attach path below; silence the unused-var
     // warning under the strict `-D warnings` build off Linux.
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     let _ = resource_procs_fd;
 
     let program = &config.command[0];
@@ -631,7 +644,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
     // and diagnostics come from the parent wait path. On Linux, avoiding a raw
     // inherited supervisor socket for the common "plain supervised run" path
     // improves compatibility with CLIs that abort on unexpected inherited fds.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let needs_child_ipc = supervisor.is_some()
         && (config.seccomp_policy.child_requires_dumpable()
             || trust_interceptor.is_some()
@@ -640,12 +653,12 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
                 !cfg.open_url_origins.is_empty() || cfg.open_url_allow_localhost
             }));
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     let needs_child_ipc = supervisor.is_some();
 
     let socket_pair = if needs_child_ipc {
         let pair = SupervisorSocket::pair()?;
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         let pair = if uses_clone_bootstrap(config) {
             (
                 clone_files::promote_supervisor_socket(pair.0)?,
@@ -663,7 +676,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
     // Build environment: inherit current env + add our vars
     let mut env_c: Vec<CString> = Vec::new();
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let mut browser_shim: Option<BrowserShim> = None;
 
     const BLOCKED_EXTRA: &[&str] = &[
@@ -761,7 +774,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
         if let Ok(dir) = listener_dir {
             let socket_path = dir.path().join("supervisor.sock");
             if let Ok(listener) = SupervisorListener::bind(&socket_path) {
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 {
                     if let Some(shim) = create_linux_browser_shim(&nono_exe, &socket_path) {
                         let browser_cmd = format!("BROWSER={}", shim.launcher.display());
@@ -825,7 +838,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
         }
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(linux_android, target_os = "macos"))]
     let _keep_browser_shim_alive = browser_shim;
 
     // Resolve the keepalive tree to stable descriptors before the child can
@@ -839,7 +852,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
         if let Some((_, dir)) = url_listener.as_ref() {
             keepalive_paths.push(dir.path().to_path_buf());
         }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(linux_android, target_os = "macos"))]
         if let Some(shim) = _keep_browser_shim_alive.as_ref() {
             keepalive_paths.push(shim.dir.path().to_path_buf());
         }
@@ -854,7 +867,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
     // Diagnostic-only: stamp the parent's CLOCK_MONOTONIC nanos into the child's
     // env when TOOL_SANDBOX_PROFILE_HOTPATH is active. The shim reads it at run_shim() entry
     // to measure shim Rust-runtime startup (execve + linker + Rust init).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if config.tool_sandbox_runtime.is_some()
         && std::env::var_os("TOOL_SANDBOX_PROFILE_HOTPATH").is_some()
     {
@@ -944,7 +957,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
     // ptrace_may_access under Yama ptrace_scope=1, so a descendant that
     // daemonizes and reparents to pid 1 leaves our ancestry and gets its
     // connect()/bind()/openat() denied with EPERM. Subreaping keeps it ours.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if config.tool_sandbox_runtime.is_some() || config.seccomp_policy.child_requires_dumpable() {
         let ret = unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
         if ret != 0 {
@@ -981,14 +994,14 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
 
     // Serialize notification listener ownership, including destruction, across
     // shared-table bootstraps. Ordinary proxy I/O threads remain concurrent.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let _listener_ownership_guard =
         if config.seccomp_policy.child_requires_dumpable() || config.namespaces.is_some() {
             Some(clone_files::lock_listener_ownership()?)
         } else {
             None
         };
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let mut clone_bootstrap = if uses_clone_bootstrap(config) {
         if config.seccomp_policy.needs_network_notify()
             && !supervisor.is_some_and(|sup| sup.seccomp_policy == config.seccomp_policy)
@@ -1026,7 +1039,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
     } else {
         None
     };
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let fork_result = if let Some(ref bootstrap) = clone_bootstrap {
         Ok(ForkResult::Parent {
             child: bootstrap.child,
@@ -1035,17 +1048,17 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
         // SAFETY: legacy path's threading context was checked above.
         unsafe { fork() }
     };
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     // SAFETY: legacy path's threading context was checked above.
     let fork_result = unsafe { fork() };
 
     match fork_result {
         Ok(ForkResult::Child) => {
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let mut child_caps = config.caps.clone();
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             child_caps.remap_procfs_self_references(std::process::id(), None);
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             child_caps.widen_procfs_self_to_proc();
 
             #[cfg(target_os = "macos")]
@@ -1059,19 +1072,19 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // listener socket. On macOS this emits (allow network-outbound (path ...));
             // on Linux (Landlock) this is not strictly needed for AF_UNIX connect
             // but keeps the capability model consistent.
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             if let Some(ref sock_path) = url_listener_socket_path
                 && let Ok(cap) = UnixSocketCapability::new_file(sock_path, UnixSocketMode::Connect)
             {
                 child_caps.add_unix_socket(cap);
             }
 
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let effective_caps: &CapabilitySet = &child_caps;
             #[cfg(target_os = "macos")]
             let effective_caps: &CapabilitySet = &child_caps;
 
-            #[cfg(all(not(target_os = "linux"), not(target_os = "macos")))]
+            #[cfg(all(not(linux_android), not(target_os = "macos")))]
             let effective_caps: &CapabilitySet = config.caps;
 
             // CHILD: Set up PTY, apply sandbox, then exec.
@@ -1119,7 +1132,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // before it can fork or exec — caps the whole tree by construction and
             // closes the post-fork escape window a parent-side attach would leave
             // open.
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             if let Some(procs_fd) = resource_procs_fd
                 && !crate::resource_cgroup::child_self_attach(procs_fd)
             {
@@ -1136,9 +1149,9 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
                 }
             }
 
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let chdir_before_sandbox = config.tool_sandbox_runtime.is_some();
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(not(linux_android))]
             let chdir_before_sandbox = false;
 
             if chdir_before_sandbox {
@@ -1168,7 +1181,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // for rule creation, so it must run before seccomp-notify is installed.
             // (seccomp-notify traps ALL openat/openat2 syscalls, which would
             // intercept Landlock's own path opens and deadlock.)
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             {
                 if let Some(tool_sandbox_runtime) = config.tool_sandbox_runtime
                     && let Err(e) = tool_sandbox_runtime.apply_outer_exec_gate()
@@ -1226,7 +1239,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
                 }
             }
 
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(not(linux_android))]
             {
                 if let Err(e) = Sandbox::apply_auto(effective_caps) {
                     let detail =
@@ -1254,7 +1267,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // On WSL2, seccomp user notification returns EBUSY because WSL2's
             // init already claims the notify listener. The main.rs guards should
             // have disabled these flags, but we check again as defense in depth.
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             {
                 if config.seccomp_policy.needs_openat_notify() && nono::sandbox::is_wsl2() {
                     let msg = b"nono: WSL2 detected, seccomp-notify required but unavailable\n";
@@ -1319,23 +1332,21 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
 
                 // Network notification sessions take the allocation-free
                 // CLONE_FILES path and never enter this legacy fork child.
-                if !config.seccomp_policy.child_requires_dumpable() {
-                    use nix::sys::prctl;
-
-                    if let Err(e) = prctl::set_dumpable(false) {
-                        let detail = format!(
-                            "nono: failed to set PR_SET_DUMPABLE(0) in supervised child: {}\n",
-                            e
+                if !config.seccomp_policy.child_requires_dumpable()
+                    && let Err(e) = set_not_dumpable()
+                {
+                    let detail = format!(
+                        "nono: failed to set PR_SET_DUMPABLE(0) in supervised child: {}\n",
+                        e
+                    );
+                    let msg = detail.as_bytes();
+                    unsafe {
+                        libc::write(
+                            libc::STDERR_FILENO,
+                            msg.as_ptr().cast::<libc::c_void>(),
+                            msg.len(),
                         );
-                        let msg = detail.as_bytes();
-                        unsafe {
-                            libc::write(
-                                libc::STDERR_FILENO,
-                                msg.as_ptr().cast::<libc::c_void>(),
-                                msg.len(),
-                            );
-                            libc::_exit(126);
-                        }
+                        libc::_exit(126);
                     }
                 }
             }
@@ -1447,10 +1458,9 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // On Linux, set PR_SET_DUMPABLE(0) on the parent to prevent
             // ptrace attachment. The child stays dumpable only when
             // seccomp-driven procfs inspection is active.
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             {
-                use nix::sys::prctl;
-                if let Err(e) = prctl::set_dumpable(false) {
+                if let Err(e) = set_not_dumpable() {
                     let _ = signal::kill(child, Signal::SIGKILL);
                     let _ = waitpid(child, None);
                     return Err(NonoError::SandboxInit(format!(
@@ -1482,7 +1492,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // On Linux with openat mediation: receive the required seccomp
             // notify fd from the child. If the child cannot provide it, this is
             // a sandbox initialisation failure rather than a degraded mode.
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let seccomp_notify_fd: Option<OwnedFd> = if clone_bootstrap.is_some() {
                 None
             } else if config.seccomp_policy.needs_openat_notify() {
@@ -1513,7 +1523,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
                 None
             };
 
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let proxy_notify_fd: Option<OwnedFd> = clone_bootstrap
                 .as_mut()
                 .and_then(|bootstrap| bootstrap.network.take());
@@ -1522,7 +1532,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // created inside its network namespace with the session proxy.
             // Failing to attach it is fatal; the child would have no egress
             // path and the profile asked for proxied egress.
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             if let Some(bridge) = clone_bootstrap
                 .as_mut()
                 .and_then(|bootstrap| bootstrap.bridge.take())
@@ -1551,7 +1561,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             }
 
             // Mediated commands join the session network namespace and reach their scoped proxies there.
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             if let Some(bootstrap) = clone_bootstrap.as_mut() {
                 let attached = std::mem::take(&mut bootstrap.scoped_bridges)
                     .into_iter()
@@ -1584,7 +1594,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // replacing one detaches the mask. Watch for that for the whole
             // session and terminate the sandbox rather than let it reach the
             // new host endpoint.
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let _mount_watch = match clone_bootstrap
                 .as_mut()
                 .and_then(|bootstrap| bootstrap.mount_watch.take())
@@ -1636,7 +1646,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
             // Stores (resolved_path, is_file) to distinguish file vs directory semantics:
             // - File capabilities: exact match only (no subpath access)
             // - Directory capabilities: subpath access allowed via starts_with
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let initial_caps: Vec<supervisor_linux::InitialCapability> = {
                 let mut supervisor_caps = config.caps.clone();
                 supervisor_caps.remap_procfs_self_references(child.as_raw() as u32, None);
@@ -1665,7 +1675,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
 
             let (status, denials, ipc_denials, url_denials) =
                 if let (Some(sup_cfg), Some(mut sup_sock)) = (supervisor, supervisor_sock) {
-                    #[cfg(target_os = "linux")]
+                    #[cfg(linux_android)]
                     {
                         let (status, denials, ipc_denials, url_denials) = run_supervisor_loop(
                             child,
@@ -1682,7 +1692,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
                         )?;
                         (status, denials, ipc_denials, url_denials)
                     }
-                    #[cfg(not(target_os = "linux"))]
+                    #[cfg(not(linux_android))]
                     {
                         let (status, denials, url_denials) = run_supervisor_loop(
                             child,
@@ -1930,7 +1940,7 @@ pub fn execute_supervised<F: FnMut(i32) -> bool>(
                     )
                     .with_canonical_denial_paths(canonical_denial_paths)
                     .with_network_denials(network_denials);
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 {
                     base_formatter = base_formatter.with_network_isolated(
                         config
@@ -2227,7 +2237,7 @@ fn close_inherited_fds(max_fd: i32, keep_fds: &[i32]) {
 
 /// Get the maximum file descriptor number to iterate over.
 fn get_max_fd() -> i32 {
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         if let Ok(entries) = std::fs::read_dir("/proc/self/fd") {
             let max = entries
@@ -2829,7 +2839,7 @@ impl Drop for SignalForwardingGuard {
 /// Returns an error if the count cannot be determined, since fork()
 /// safety depends on knowing the exact thread count.
 fn get_thread_count() -> Result<usize> {
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         // On Linux, read /proc/self/status for accurate thread count
         let status = std::fs::read_to_string("/proc/self/status").map_err(|e| {
@@ -2874,7 +2884,7 @@ fn get_thread_count() -> Result<usize> {
         ))
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     {
         Err(NonoError::SandboxInit(
             "Cannot determine thread count on this platform".to_string(),
@@ -2887,7 +2897,7 @@ fn get_thread_count() -> Result<usize> {
 /// Polls the supervisor socket, URL listener, and PTY relay fds for activity.
 /// Uses `poll(2)` with a 200ms timeout to periodically check child status.
 /// Returns the child's wait status and any denial records collected.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(linux_android))]
 #[allow(clippy::too_many_arguments)]
 fn run_supervisor_loop(
     child: Pid,
@@ -3085,7 +3095,7 @@ fn run_supervisor_loop(
 
 /// Result of the Linux supervisor loop: child wait status plus the filesystem,
 /// IPC, and URL denial records collected during the run.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 type SupervisorLoopResult = (
     WaitStatus,
     Vec<DenialRecord>,
@@ -3102,7 +3112,7 @@ type SupervisorLoopResult = (
 /// consuming their status here would make that thread's wait fail with
 /// `ECHILD`. If the primary `child` is reaped here, its status is returned
 /// rather than dropped.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn reap_reparented_orphans(child: Pid) -> Option<WaitStatus> {
     // Held for the whole drain so a concurrent spawn cannot produce a child
     // that is terminated but not yet registered.
@@ -3143,7 +3153,7 @@ fn reap_reparented_orphans(child: Pid) -> Option<WaitStatus> {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, linux_android))]
 pub(crate) fn reap_credential_orphans_for_test() {
     let _ = reap_reparented_orphans(Pid::from_raw(i32::MAX));
 }
@@ -3166,7 +3176,7 @@ pub(crate) fn reap_credential_orphans_for_test() {
 /// the IPC socket.
 ///
 /// Returns the child's wait status and any denial records collected.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 #[allow(clippy::too_many_arguments)]
 fn run_supervisor_loop(
     child: Pid,
@@ -3230,7 +3240,7 @@ fn run_supervisor_loop(
     result
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 #[allow(clippy::too_many_arguments)]
 fn run_supervisor_loop_inner(
     child: Pid,
@@ -3660,12 +3670,12 @@ fn stop_pty_relay(pty: &mut crate::pty_proxy::PtyProxy) {
 }
 
 /// Stops the mount mask watch when the session ends.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 struct MountWatchGuard {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 impl Drop for MountWatchGuard {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -3675,7 +3685,7 @@ impl Drop for MountWatchGuard {
 /// Run `watch` on its own thread until the guard drops. On a lost mask, or
 /// if the watch itself fails, every process in the sandbox is killed: the
 /// masks are a security boundary and are never silently given up.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn spawn_mount_watch(mut watch: nono::MountMaskWatch) -> Result<MountWatchGuard> {
     use std::sync::atomic::Ordering;
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -3719,7 +3729,7 @@ fn spawn_mount_watch(mut watch: nono::MountMaskWatch) -> Result<MountWatchGuard>
     Ok(MountWatchGuard { stop })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn drain_pending_network_notifications(
     proxy_notify_raw_fd: Option<std::os::fd::RawFd>,
     config: &SupervisorConfig<'_>,
@@ -4490,14 +4500,14 @@ fn record_url_denial(url_denials: &mut Vec<UrlDenialRecord>, record: UrlDenialRe
 /// non-browser `open` invocations (e.g. opening files) still work.
 ///
 /// Returns the path to the shim directory, or `None` on failure.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 struct BrowserShim {
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    #[cfg_attr(linux_android, allow(dead_code))]
     dir: tempfile::TempDir,
     launcher: std::path::PathBuf,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn create_linux_browser_shim(
     nono_exe: &std::path::Path,
     supervisor_socket_path: &std::path::Path,
@@ -4631,7 +4641,7 @@ fn shell_quote(s: &str) -> String {
 }
 
 /// Generate a unique request ID from timestamp + monotonic counter.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn unique_request_id() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -4786,7 +4796,7 @@ pub(crate) fn supervisor_deny_paths(deny_paths: &[PathBuf]) -> Vec<PathBuf> {
 /// keeps the provenance of procfs links such as `/proc/<pid>/cwd`, and the
 /// canonical path removes `..` and symlink aliases such as
 /// `/proc/<own-pid>/../<pid>/cmdline`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(linux_android), allow(dead_code))]
 fn procfs_access_never_grantable(
     resolved_path: &Path,
     canonical_path: &Path,
@@ -4798,7 +4808,7 @@ fn procfs_access_never_grantable(
     })
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(linux_android), allow(dead_code))]
 #[derive(Debug)]
 struct OpenPathError {
     errno: i32,
@@ -4806,7 +4816,7 @@ struct OpenPathError {
     policy_blocked: bool,
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(linux_android), allow(dead_code))]
 impl OpenPathError {
     fn policy_blocked(message: String) -> Self {
         Self {
@@ -5224,7 +5234,7 @@ mod tests {
         ));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_linux_child_requires_dumpable_only_for_seccomp_driven_features() {
         assert!(
@@ -5274,7 +5284,7 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_linux_seccomp_policy_combines_file_expansion_and_network_fallback() {
         let policy = SeccompPolicy {
@@ -5880,7 +5890,7 @@ mod tests {
         ));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_open_path_for_access_blocks_parent_traversal_to_foreign_proc_entry() {
         let own_pid = std::process::id();
@@ -6023,24 +6033,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6058,7 +6068,7 @@ mod tests {
 
                 // Run supervisor loop with relay: None (the capability_elevation=false path).
                 // It should poll the socket, see POLLHUP when child exits, and return.
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 let result = run_supervisor_loop(
                     child,
                     &mut sock,
@@ -6073,7 +6083,7 @@ mod tests {
                     &mut false,
                 );
 
-                #[cfg(not(target_os = "linux"))]
+                #[cfg(not(linux_android))]
                 let result = run_supervisor_loop(
                     child, &mut sock, &sup_cfg, None, // no startup timeout
                     None, // no trust interceptor
@@ -6082,18 +6092,18 @@ mod tests {
                     &mut false,
                 );
 
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 let (status, denials, ipc_denials, _url_denials) = result
                     .map_err(|e| format!("supervisor loop: {e}"))
                     .expect("supervisor loop failed");
 
-                #[cfg(not(target_os = "linux"))]
+                #[cfg(not(linux_android))]
                 let (status, denials, _url_denials) = result
                     .map_err(|e| format!("supervisor loop: {e}"))
                     .expect("supervisor loop failed");
 
                 assert!(denials.is_empty(), "no denials expected");
-                #[cfg(target_os = "linux")]
+                #[cfg(linux_android)]
                 assert!(ipc_denials.is_empty(), "no IPC denials expected");
 
                 // Child exited with code 42
@@ -6113,7 +6123,7 @@ mod tests {
     /// NOT attempt to recv a proxy notify fd. This test verifies the
     /// supervisor loop starts and exits cleanly with ProxyOnly caps but
     /// no proxy seccomp filter.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_supervisor_loop_proxy_only_v4_no_deadlock() {
         use std::os::unix::net::UnixStream;
@@ -6158,24 +6168,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 8080,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6259,24 +6269,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy,
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         }
     }
@@ -6391,24 +6401,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6452,24 +6462,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: false,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6529,24 +6539,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
         let config_deny = SupervisorConfig {
@@ -6567,24 +6577,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6624,24 +6634,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6673,7 +6683,7 @@ mod tests {
         assert_eq!(shell_quote(""), "''");
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_create_linux_browser_shim_installs_launcher_and_helper() {
         let exe = std::env::current_exe().expect("current_exe");
@@ -6786,24 +6796,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: true,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6852,24 +6862,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6907,24 +6917,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6964,24 +6974,24 @@ mod tests {
             proxy_handle: None,
             redaction_policy: &nono::ScrubPolicy::secure_default(),
             allow_launch_services_active: false,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_port: 0,
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_ports: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             proxy_bind_port_ranges: Vec::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             network_denial_audit: crate::profile::NetworkDenialAuditLimits::default(),
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             unix_socket_allowlist: &[],
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             seccomp_policy: SeccompPolicy {
                 capability_elevation: false,
                 proxy_fallback: true,
                 af_unix_mediation: false,
                 proc_comm_notify: false,
             },
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(linux_android, target_os = "macos"))]
             tool_sandbox_runtime: None,
         };
 
@@ -6993,7 +7003,7 @@ mod tests {
 /// These tests call the wildcard orphan reaper, which would steal children
 /// from tests running concurrently in the same process. Each one re-runs
 /// itself alone in a fresh test process.
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, linux_android))]
 mod orphan_reap_tests {
     use super::*;
 

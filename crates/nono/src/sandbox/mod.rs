@@ -8,13 +8,13 @@
 use crate::capability::CapabilitySet;
 use crate::error::Result;
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod linux;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod linux_mount_mask;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod linux_mount_watch;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 mod linux_namespace;
 
 #[cfg(target_os = "macos")]
@@ -25,33 +25,33 @@ mod macos;
 pub use macos::{extension_consume, extension_issue_file, extension_release};
 
 // Re-export Linux Landlock ABI detection and scope policy reporting
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub use linux::{
     DetectedAbi, LandlockScopePolicy, MAX_ENFORCED_ABI, detect_abi, kernel_abi_version,
     landlock_scope_policy, restrict_execute,
 };
 
 // Re-export Linux opt-in namespace isolation mechanism (NEP-0004)
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub use linux_namespace::{
     NamespaceProbe, NamespaceProbeStage, NamespaceSpec, bridge_listener_raw, probe_namespaces,
     validate_bridge_listener, write_id_maps,
 };
 
 // Re-export Linux opt-in mount masking mechanism (NEP-0004, Phase 2)
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub use linux_mount_mask::{
     MountMask, MountMaskStep, MountSkipReason, PreparedMountMask, RawMountMaskError, SkippedMount,
 };
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub use linux_mount_watch::MountMaskWatch;
 
 // Re-export Linux WSL2 detection
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub use linux::is_wsl2;
 
 // Re-export Linux seccomp-notify primitives for supervisor use
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub use linux::{
     OpenHow, PreparedLandlockSandbox, PreparedSeccompNotifyFilter, RawSandboxError,
     RawSandboxStage, SYS_BIND, SYS_CONNECT, SYS_OPENAT, SYS_OPENAT2, SYS_SENDMMSG, SYS_SENDMSG,
@@ -109,7 +109,7 @@ impl Sandbox {
     /// # Errors
     ///
     /// Returns an error if Landlock is not available.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[must_use = "ABI detection result should be checked"]
     pub fn detect_abi() -> Result<DetectedAbi> {
         linux::detect_abi()
@@ -123,7 +123,7 @@ impl Sandbox {
     /// # Errors
     ///
     /// Returns an error if `spec` is invalid or the probe cannot run.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn probe_namespaces(spec: &NamespaceSpec) -> Result<NamespaceProbe> {
         linux_namespace::probe_namespaces(spec)
     }
@@ -136,14 +136,14 @@ impl Sandbox {
     /// [`SeccompOpts::network_baseline`] for its stronger default.
     /// `BlockAll` is installed inline; `ProxyOnly` must be installed
     /// post-fork via `install_seccomp_proxy_filter()`.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[must_use = "sandbox application result should be checked"]
     pub fn apply_auto(caps: &CapabilitySet) -> Result<linux::SeccompNetFallback> {
         linux::apply_auto(caps)
     }
 
     /// Apply sandboxing with automatic fallback and a pre-detected ABI (Linux).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[must_use = "sandbox application result should be checked"]
     pub fn apply_auto_with_abi(
         caps: &CapabilitySet,
@@ -156,13 +156,13 @@ impl Sandbox {
     ///
     /// Returns an error if network restrictions cannot be satisfied via
     /// Landlock alone (kernel ABI < V4). Use `apply_auto` for fallback.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn apply_landlock(caps: &CapabilitySet) -> Result<()> {
         linux::apply_landlock(caps)
     }
 
     /// Apply Landlock-only sandboxing with a pre-detected ABI (Linux).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn apply_landlock_with_abi(caps: &CapabilitySet, abi: &DetectedAbi) -> Result<()> {
         linux::apply_landlock_with_abi(caps, abi)
     }
@@ -171,7 +171,7 @@ impl Sandbox {
     ///
     /// Filesystem/process sandboxing is always Landlock-enforced. `opts`
     /// controls only nono-managed TCP network fallback/delegation.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn apply_seccomp(
         caps: &CapabilitySet,
         opts: linux::SeccompOpts,
@@ -181,7 +181,7 @@ impl Sandbox {
 
     /// Apply Landlock filesystem/process sandboxing and seccomp TCP fallback
     /// with a pre-detected ABI (Linux).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn apply_seccomp_with_abi(
         caps: &CapabilitySet,
         abi: &DetectedAbi,
@@ -191,7 +191,7 @@ impl Sandbox {
     }
 
     /// Prepare an allocation-free Linux sandbox apply for a raw-cloned child.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn prepare_seccomp_with_abi(
         caps: &CapabilitySet,
         abi: &DetectedAbi,
@@ -204,7 +204,7 @@ impl Sandbox {
     ///
     /// This is intentionally a no-op marker. It must not be used as the whole
     /// `nono run` sandbox; filesystem/process sandboxing is applied separately.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn apply_external() -> Result<()> {
         linux::apply_external()
     }
@@ -223,7 +223,7 @@ impl Sandbox {
     /// # Errors
     ///
     /// Returns an error if the restriction cannot be applied.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub fn restrict_execute(paths: &[impl AsRef<std::path::Path>]) -> Result<()> {
         linux::restrict_execute(paths)
     }
@@ -231,7 +231,7 @@ impl Sandbox {
     /// Check if sandboxing is supported on this platform
     #[must_use]
     pub fn is_supported() -> bool {
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         {
             linux::is_supported()
         }
@@ -241,7 +241,7 @@ impl Sandbox {
             macos::is_supported()
         }
 
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(linux_android, target_os = "macos")))]
         {
             false
         }
@@ -250,7 +250,7 @@ impl Sandbox {
     /// Get detailed information about sandbox support on this platform
     #[must_use]
     pub fn support_info() -> SupportInfo {
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         {
             linux::support_info()
         }
@@ -260,7 +260,7 @@ impl Sandbox {
             macos::support_info()
         }
 
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(linux_android, target_os = "macos")))]
         {
             SupportInfo {
                 is_supported: false,

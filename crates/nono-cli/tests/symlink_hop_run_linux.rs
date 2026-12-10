@@ -1,7 +1,7 @@
 //! Linux Landlock parity, proving empirically that `open_path_rule`'s
 //! `O_PATH` resolution needs no code change here.
 
-#![cfg(target_os = "linux")]
+#![cfg(linux_android)]
 
 use nono_test_support::{Argv, nono_test};
 use std::fs;

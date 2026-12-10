@@ -87,8 +87,13 @@ impl RawSandboxError {
 }
 
 pub(crate) fn raw_errno() -> i32 {
+    // Bionic (Android) names the thread-local errno accessor `__errno`.
+    #[cfg(target_os = "android")]
+    use libc::__errno as errno_location;
+    #[cfg(not(target_os = "android"))]
+    use libc::__errno_location as errno_location;
     // SAFETY: errno is thread-local and the pointer is valid for this thread.
-    unsafe { *libc::__errno_location() }
+    unsafe { *errno_location() }
 }
 
 struct PreparedPathRule {
@@ -1035,9 +1040,17 @@ fn unsupported_filesystem_dev(path: &Path) -> Option<u64> {
             return None;
         }
         let stat = buf.assume_init();
-        if fs_type_unsupported(stat.f_type as u64) {
+        // `f_type` is i64 on glibc but already u64 on 64-bit bionic.
+        #[cfg_attr(target_os = "android", allow(clippy::unnecessary_cast))]
+        let f_type = stat.f_type as u64;
+        if fs_type_unsupported(f_type) {
+            // Bionic (Android) names the same 8-byte struct `__fsid_t`.
+            #[cfg(target_os = "android")]
+            type FsidT = libc::__fsid_t;
+            #[cfg(not(target_os = "android"))]
+            type FsidT = libc::fsid_t;
             // fsid_t.__val is private; transmute the 8-byte struct to u64 for dedup.
-            Some(std::mem::transmute::<libc::fsid_t, u64>(stat.f_fsid))
+            Some(std::mem::transmute::<FsidT, u64>(stat.f_fsid))
         } else {
             None
         }
@@ -1922,30 +1935,30 @@ pub const SYS_OPENAT: i32 = 56;
 #[cfg(target_arch = "aarch64")]
 pub const SYS_OPENAT2: i32 = 437;
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const SYS_SOCKET: i32 = libc::SYS_socket as i32;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const SYS_SOCKETPAIR: i32 = libc::SYS_socketpair as i32;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const SYS_IO_URING_SETUP: i32 = libc::SYS_io_uring_setup as i32;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const SYS_IO_URING_ENTER: i32 = libc::SYS_io_uring_enter as i32;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const SYS_IO_URING_REGISTER: i32 = libc::SYS_io_uring_register as i32;
 
 // Syscall numbers for connect/bind (public for CLI supervisor handler)
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub const SYS_CONNECT: i32 = libc::SYS_connect as i32;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub const SYS_BIND: i32 = libc::SYS_bind as i32;
 
 // Syscall numbers for sendto/sendmsg/sendmmsg (public for CLI supervisor handler)
 // Needed to mediate AF_UNIX datagram sends (issue #1089).
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub const SYS_SENDTO: i32 = libc::SYS_sendto as i32;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub const SYS_SENDMSG: i32 = libc::SYS_sendmsg as i32;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub const SYS_SENDMMSG: i32 = libc::SYS_sendmmsg as i32;
 
 /// struct open_how from <linux/openat2.h>
@@ -4551,10 +4564,10 @@ mod tests {
         assert!(!policy.abstract_unix_socket_enforced);
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     struct FdGuard(libc::c_int);
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     impl Drop for FdGuard {
         fn drop(&mut self) {
             if self.0 >= 0 {
@@ -4566,7 +4579,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn abstract_sockaddr(name: &[u8]) -> Option<(libc::sockaddr_un, libc::socklen_t)> {
         // SAFETY: sockaddr_un is a plain C struct; zero initialization is valid.
         let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
@@ -4584,7 +4597,7 @@ mod tests {
         Some((addr, addr_len as libc::socklen_t))
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn bind_abstract_listener(name: &[u8]) -> FdGuard {
         // SAFETY: socket is called with constant domain/type/protocol values.
         let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
@@ -4614,7 +4627,7 @@ mod tests {
         guard
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn connect_abstract_socket(name: &[u8]) -> (bool, i32) {
         // SAFETY: socket is called with constant domain/type/protocol values.
         let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
@@ -4651,12 +4664,12 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn errno_to_u8(errno: i32) -> u8 {
         u8::try_from(errno).unwrap_or(u8::MAX)
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn run_abstract_connect_probe(
         name: &[u8],
         listener_fd: libc::c_int,
@@ -4751,7 +4764,7 @@ mod tests {
         payload
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_signal_scope_blocks_external_kill_on_v6() {
         struct ChildCleanup {
@@ -4904,7 +4917,7 @@ mod tests {
         cleanup.target_pid = None;
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_abstract_unix_socket_scope_blocks_external_connect_on_v6() {
         let detected = match detect_abi() {
@@ -5080,7 +5093,7 @@ mod tests {
     /// Detection above [`MAX_ENFORCED_ABI`] must not handle newer access
     /// rights. On a V9+ kernel, handling `ResolveUnix` without allow rules
     /// would deny this pathname UNIX socket connect with EACCES.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_pathname_unix_connect_unaffected_by_unenforced_resolve_unix() {
         let detected = match detect_abi() {
@@ -6330,8 +6343,13 @@ mod tests {
     /// Forks a child that installs the proxy filter, then attempts connects.
     /// Results are reported via a pipe. This test works on any kernel with
     /// seccomp user notification support (>= 5.0), regardless of Landlock ABI.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
+    #[cfg_attr(
+        target_os = "android",
+        ignore = "bionic's netd client issues extra connect() calls per socket; the \
+                  fixed two-notification handler stops answering and the child blocks"
+    )]
     fn test_seccomp_proxy_filter_allows_proxy_port_blocks_others() {
         use std::io::Read;
 
@@ -6517,7 +6535,7 @@ mod tests {
     /// Structure mirrors `test_seccomp_proxy_filter_allows_proxy_port_blocks_others`:
     /// fork, install filter in the child, run a minimal supervisor-mimic
     /// handler in a child thread, try the bind, report result over a pipe.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_seccomp_proxy_filter_allows_af_unix_bind_without_bind_ports() {
         use std::io::Read;
@@ -6652,7 +6670,7 @@ mod tests {
     ///
     /// Verifies that apply_auto_with_abi() returns SeccompNetFallback::None when
     /// the kernel supports AccessNet, even with ProxyOnly mode.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_proxy_only_with_landlock_v4_returns_no_fallback() {
         let detected = match detect_abi() {
@@ -6698,7 +6716,7 @@ mod tests {
     ///
     /// Verifies that apply_auto_with_abi() returns SeccompNetFallback::ProxyOnly
     /// when the kernel's Landlock ABI lacks AccessNet.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_proxy_only_without_landlock_net_returns_proxy_fallback() {
         let detected = match detect_abi() {
@@ -6748,7 +6766,7 @@ mod tests {
     /// bind can be allowed (see `test_seccomp_proxy_filter_allows_af_unix_bind_without_bind_ports`);
     /// this test pins the complementary invariant that `AF_INET` bind is
     /// still rejected when the supervisor's policy says so.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_seccomp_proxy_filter_blocks_bind_without_bind_ports() {
         let mut report_pipe = [0i32; 2];

@@ -852,11 +852,11 @@ fn choose_flow(args: &LoginArgs, server: &AuthorizationServer, headless: bool) -
 fn is_headless() -> bool {
     let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
     let ssh = set("SSH_CONNECTION") || set("SSH_TTY");
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         ssh || (!set("DISPLAY") && !set("WAYLAND_DISPLAY"))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     {
         ssh
     }

@@ -109,7 +109,7 @@ pub(crate) fn map_error(e: &nono::NonoError) -> types::NonoErrorCode {
         nono::NonoError::SandboxInit(_) => NonoErrorCode::ErrSandboxInit,
         nono::NonoError::UnsupportedPlatform(_) => NonoErrorCode::ErrUnsupportedPlatform,
         nono::NonoError::BlockedCommand { .. } => NonoErrorCode::ErrBlockedCommand,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         nono::NonoError::Landlock(_) | nono::NonoError::LandlockPath(_) => {
             NonoErrorCode::ErrSandboxInit
         }

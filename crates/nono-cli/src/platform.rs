@@ -53,7 +53,7 @@ pub fn current() -> &'static PlatformInfo {
 pub fn current_os_name() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
-    } else if cfg!(target_os = "linux") {
+    } else if cfg!(linux_android) {
         "linux"
     } else if cfg!(target_os = "windows") {
         "windows"
@@ -63,7 +63,7 @@ pub fn current_os_name() -> &'static str {
 }
 
 fn detect() -> PlatformInfo {
-    if cfg!(target_os = "linux") {
+    if cfg!(linux_android) {
         PlatformInfo {
             os: Os::Linux,
             linux: Some(detect_linux()),

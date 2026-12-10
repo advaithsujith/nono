@@ -14,7 +14,7 @@
 //! Linux-only: macOS Seatbelt enforces deny-within-allow natively and
 //! `validate_deny_overlaps` is a no-op there.
 
-#![cfg(target_os = "linux")]
+#![cfg(linux_android)]
 
 use nono_test_support::{Argv, nono_test};
 use std::fs;

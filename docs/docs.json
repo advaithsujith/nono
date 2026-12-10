@@ -122,6 +122,7 @@
           "cli/internals/seatbelt",
           "cli/internals/wsl2",
           "cli/internals/wsl2-feature-matrix",
+          "cli/internals/android",
           "cli/internals/application",
           "cli/internals/capability-manifest",
           "cli/internals/containers"

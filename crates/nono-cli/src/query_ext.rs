@@ -685,7 +685,7 @@ fn endpoint_rules_verdict(
 }
 
 /// Query whether a Landlock scope is requested and enforced.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn query_scope(scope: ScopeQuery, caps: &CapabilitySet) -> QueryResult {
     match nono::landlock_scope_policy(caps) {
         Ok(policy) => {
@@ -726,7 +726,7 @@ pub fn query_scope(scope: ScopeQuery, caps: &CapabilitySet) -> QueryResult {
 }
 
 /// Query whether a Landlock scope is requested and enforced.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(linux_android))]
 pub fn query_scope(scope: ScopeQuery, _caps: &CapabilitySet) -> QueryResult {
     QueryResult::Scope {
         scope: scope.as_str().to_string(),
@@ -739,7 +739,7 @@ pub fn query_scope(scope: ScopeQuery, _caps: &CapabilitySet) -> QueryResult {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn scope_state(requested: bool, enforced: bool, supported: bool) -> &'static str {
     match (requested, enforced, supported) {
         (true, true, _) => "enforced",
@@ -749,7 +749,7 @@ fn scope_state(requested: bool, enforced: bool, supported: bool) -> &'static str
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn scope_details(scope: ScopeQuery, requested: bool, enforced: bool, supported: bool) -> String {
     let label = scope.as_str();
     match (requested, enforced, supported) {

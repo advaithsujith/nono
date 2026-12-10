@@ -20,7 +20,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use tracing::warn;
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn reject_run_only_sandbox_policy(
     command: &str,
     args: &SandboxArgs,
@@ -41,7 +41,7 @@ fn reject_run_only_sandbox_policy(
     Ok(())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(linux_android))]
 fn reject_run_only_sandbox_policy(
     _command: &str,
     _args: &SandboxArgs,
@@ -424,7 +424,7 @@ pub(crate) fn run_wrap(wrap_args: WrapArgs, silent: bool) -> Result<()> {
         ));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if !prepared.isolate.is_empty() {
         return Err(NonoError::ConfigParse(
             "nono wrap does not support linux.isolate because direct exec has no supervisor \
@@ -433,7 +433,7 @@ pub(crate) fn run_wrap(wrap_args: WrapArgs, silent: bool) -> Result<()> {
         ));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if prepared.af_unix_mediation.is_pathname() {
         return Err(NonoError::ConfigParse(
             "nono wrap does not support linux.af_unix_mediation = \"pathname\" because direct \
@@ -442,7 +442,7 @@ pub(crate) fn run_wrap(wrap_args: WrapArgs, silent: bool) -> Result<()> {
         ));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     if prepared.proc_comm_notify {
         return Err(NonoError::ConfigParse(
             "nono wrap does not support NVIDIA GPU thread-name mediation because direct \

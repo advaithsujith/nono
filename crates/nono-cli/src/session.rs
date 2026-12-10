@@ -506,7 +506,7 @@ pub fn is_process_alive(pid: u32, expected_start_epoch: u64) -> bool {
 }
 
 fn is_process_stopped(pid: u32) -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         let stat_path = format!("/proc/{}/stat", pid);
         let content = match std::fs::read_to_string(stat_path) {
@@ -526,7 +526,7 @@ fn is_process_stopped(pid: u32) -> bool {
         proc_bsd_info(pid).is_some_and(|info| info.pbi_status == SSTOP)
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(linux_android, target_os = "macos")))]
     {
         let _ = pid;
         false
@@ -578,7 +578,7 @@ fn process_matches_session(
 /// The exact semantics differ by platform:
 /// - Linux: start time in clock ticks from `/proc/{pid}/stat` field 22
 /// - macOS: start time in microseconds from `proc_pidinfo(PROC_PIDTASKINFO)`
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub fn get_process_start_time(pid: u32) -> Option<u64> {
     let stat_path = format!("/proc/{}/stat", pid);
     let content = std::fs::read_to_string(stat_path).ok()?;

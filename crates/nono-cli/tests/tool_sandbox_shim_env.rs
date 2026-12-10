@@ -1,7 +1,7 @@
 //! Regression coverage for #2001: shim discovery must survive environment
 //! sanitization, and recognized shims must never dispatch the normal CLI.
 
-#![cfg(any(target_os = "linux", target_os = "macos"))]
+#![cfg(any(linux_android, target_os = "macos"))]
 
 use nono::supervisor::socket::recv_fd_via_socket;
 use nono_test_support::{Argv, nono_test};
@@ -135,7 +135,7 @@ fn command_shim_uses_its_session_socket_and_executable_name() {
     for conflicting_env in [false, true] {
         let socket = runtime.socket("supervisor.sock");
         let server = broker(&socket, |mut stream| {
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let _identity = recv_fd_via_socket(stream.as_raw_fd()).expect("shim identity");
             let request = read_frame(&mut stream);
             assert_eq!(request["command"], "git");

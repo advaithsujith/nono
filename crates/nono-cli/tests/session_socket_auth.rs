@@ -11,10 +11,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn strict_supported() -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     {
         use nix::libc;
         use std::os::fd::AsRawFd;
+        // libc does not export SO_PEERPIDFD for Android; the kernel value
+        // (asm-generic socket.h) is the same as on Linux.
+        #[cfg(target_os = "android")]
+        const SO_PEERPIDFD: libc::c_int = 77;
+        #[cfg(target_os = "linux")]
+        const SO_PEERPIDFD: libc::c_int = libc::SO_PEERPIDFD;
         let (socket, _peer) = std::os::unix::net::UnixStream::pair().expect("probe socket");
         let mut fd: i32 = -1;
         let mut size = std::mem::size_of_val(&fd) as libc::socklen_t;
@@ -23,7 +29,7 @@ fn strict_supported() -> bool {
             libc::getsockopt(
                 socket.as_raw_fd(),
                 libc::SOL_SOCKET,
-                libc::SO_PEERPIDFD,
+                SO_PEERPIDFD,
                 (&mut fd as *mut i32).cast(),
                 &mut size,
             )
@@ -535,7 +541,7 @@ fn daemon_attribution_preserves_command_policy_with_authentication_on_and_off() 
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn enabled_authentication_refuses_an_unsupported_kernel_at_startup() {
     if strict_supported() {
         return;

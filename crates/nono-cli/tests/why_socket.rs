@@ -3,10 +3,10 @@
 #![cfg(unix)]
 
 use serde_json::Value;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use std::fs;
 use std::os::unix::net::UnixListener;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -39,7 +39,7 @@ fn json_output(output: &Output) -> Value {
     serde_json::from_slice(&output.stdout).expect("JSON output")
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn write_profile(dir: &Path, name: &str, value: Value) -> PathBuf {
     let path = dir.join(format!("{name}.json"));
     fs::write(
@@ -66,7 +66,7 @@ fn path_query_on_socket_points_to_socket_query() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn linux_default_reports_unmediated_even_with_block_net() {
     let (_dir, socket, _listener) = fixture();
     let output = run_why(&[
@@ -81,7 +81,7 @@ fn linux_default_reports_unmediated_even_with_block_net() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn linux_mediation_reports_granted_and_ungranted_sockets() {
     let (dir, socket, _listener) = fixture();
     let denied_profile = write_profile(

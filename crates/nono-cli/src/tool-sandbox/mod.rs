@@ -4,10 +4,10 @@
 //! Linux/macOS runtime pieces: private shim materialisation, outer exec gating,
 //! shim IPC, caller resolution, and brokered command launch.
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(linux_android, target_os = "macos")))]
 pub(crate) struct PreparedToolSandboxRuntime;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(linux_android, target_os = "macos")))]
 impl PreparedToolSandboxRuntime {
     pub(crate) fn emitted_error_response(&self) -> bool {
         false
@@ -20,15 +20,15 @@ impl PreparedToolSandboxRuntime {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(linux_android, target_os = "macos")))]
 pub(crate) fn maybe_run_internal_tool_sandbox_entrypoint() -> bool {
     false
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(linux_android, target_os = "macos")))]
 pub(crate) fn record_main_start() {}
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(linux_android, target_os = "macos")))]
 pub(crate) fn log_main_total() {}
 
 #[cfg(not(target_os = "macos"))]
@@ -54,35 +54,35 @@ pub(crate) fn signal_relay_write_fd() -> i32 {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn stop_signal_relay() {}
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod audit_context;
 // Unconditional: readers of an event log classify decisions on every platform,
 // and both platforms' emitters type-check against the same vocabulary.
 pub(crate) mod command_policy_decision;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod credentials;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) mod dynamic_providers;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod env;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod launch;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod policy;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod protocol;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod shim;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) mod token_broker;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 mod url_shim;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) struct ToolSandboxPrepare<'a> {
     pub(crate) session_socket_auth: bool,
     pub(crate) config: &'a crate::command_policy::CommandPoliciesConfig,
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) initial_program: &'a std::path::Path,
     /// Command binaries already resolved (canonicalized, stat'd, hashed)
     /// while validating the profile. When present, plan construction reuses
@@ -133,7 +133,7 @@ pub(crate) fn proxy_scope_key(
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn required_scoped_proxy_env<'a>(
     envs: &'a std::collections::BTreeMap<String, Vec<(String, String)>>,
     scope: &str,
@@ -146,7 +146,7 @@ fn required_scoped_proxy_env<'a>(
     })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn policy_uses_proxy_route(
     policy: &crate::command_policy::CommandSandboxConfig,
     credentials: &std::collections::BTreeMap<String, self::credentials::ResolvedCredential>,
@@ -166,7 +166,7 @@ fn policy_uses_proxy_route(
     uses_proxy_credential || uses_proxy_domain
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn validate_scoped_proxy_network(
     caps: &nono::CapabilitySet,
     policy: &crate::command_policy::CommandSandboxConfig,
@@ -243,7 +243,7 @@ mod proxy_scope_tests {
 
 /// Does `caps` grant `mode` access to `path`, via a directory subtree grant or
 /// an exact-file grant?
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn caps_grant(caps: &nono::CapabilitySet, path: &std::path::Path, mode: nono::AccessMode) -> bool {
     caps.fs_capabilities().iter().any(|cap| {
         cap.access.contains(mode)
@@ -268,7 +268,7 @@ fn caps_grant(caps: &nono::CapabilitySet, path: &std::path::Path, mode: nono::Ac
 /// agent is denied. Errors (rejecting the command) when the cwd is outside the
 /// agent's granted filesystem; the returned bool lets callers cap the command's
 /// cwd write access at the agent's own (write non-escalation).
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) fn admit_command_cwd(
     command: &str,
     cwd: &std::path::Path,
@@ -299,7 +299,7 @@ pub(crate) fn admit_command_cwd(
 /// (e.g. `cwd.join("../out")`) lexically starts with `cwd` even though it
 /// actually resolves outside it. Normalizing first fixes that without
 /// requiring the path to exist (unlike `Path::canonicalize`).
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) fn lexically_normalize(path: &std::path::Path) -> std::path::PathBuf {
     let mut normalized = std::path::PathBuf::new();
     for component in path.components() {
@@ -330,7 +330,7 @@ pub(crate) fn lexically_normalize(path: &std::path::Path) -> std::path::PathBuf 
 /// without this the per-invocation runtime directory leaks on every exit.
 /// Best-effort and never follows or modifies symlinks; a real failure still
 /// surfaces from the subsequent `remove_dir_all`.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) fn restore_dir_tree_writable(dir: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
     let Ok(meta) = std::fs::symlink_metadata(dir) else {
@@ -358,7 +358,7 @@ pub(crate) fn restore_dir_tree_writable(dir: &std::path::Path) {
 /// individually, rather than a single verdict for the whole live cwd — a
 /// grant on a subdirectory the agent can write should stay writable even
 /// when the surrounding cwd itself is not agent-writable.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) fn agent_can_write(
     path: &std::path::Path,
     policy_root: &std::path::Path,
@@ -374,7 +374,7 @@ pub(crate) fn agent_can_write(
 // path exists on every machine (e.g. a log file some other tool creates
 // lazily). Skip a missing one rather than denying the whole command —
 // mirrors add_optional_dir/add_optional_read_file in each platform module.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) fn add_optional_write_file(
     caps: &mut nono::CapabilitySet,
     path: std::path::PathBuf,
@@ -389,7 +389,7 @@ pub(crate) fn add_optional_write_file(
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 #[cfg(test)]
 mod add_optional_write_file_tests {
     use super::add_optional_write_file;
@@ -418,7 +418,7 @@ mod add_optional_write_file_tests {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 #[cfg(test)]
 mod agent_can_write_tests {
     use super::agent_can_write;
@@ -491,7 +491,7 @@ mod agent_can_write_tests {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 #[cfg(test)]
 mod lexically_normalize_tests {
     use super::lexically_normalize;
@@ -527,7 +527,7 @@ mod lexically_normalize_tests {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 #[cfg(test)]
 mod admit_command_cwd_tests {
     use super::admit_command_cwd;
@@ -632,20 +632,20 @@ mod admit_command_cwd_tests {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) use self::audit_context::ToolSandboxAuditContext;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 use self::policy::*;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 pub(crate) use self::policy::{
     InvocationPolicyOutcome, evaluate_invocation_policy, policy_credential_names,
 };
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 #[path = "platform/linux.rs"]
 mod linux;
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 pub(crate) use linux::{
     PreparedToolSandboxRuntime, TOOL_SANDBOX_PARENT_MONOTONIC_ENV, log_main_total,
     maybe_run_internal_tool_sandbox_entrypoint, record_main_start,

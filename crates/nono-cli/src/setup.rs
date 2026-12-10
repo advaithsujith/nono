@@ -69,7 +69,7 @@ impl SetupRunner {
         // Detect platform
         let platform = if cfg!(target_os = "macos") {
             "macOS (Seatbelt sandbox)"
-        } else if cfg!(target_os = "linux") {
+        } else if cfg!(linux_android) {
             "Linux (Landlock sandbox)"
         } else if cfg!(target_os = "windows") {
             return Err(NonoError::Setup(
@@ -94,7 +94,7 @@ impl SetupRunner {
         #[cfg(target_os = "macos")]
         self.test_macos_seatbelt()?;
 
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         self.test_linux_landlock()?;
 
         println!();
@@ -160,7 +160,7 @@ impl SetupRunner {
         Ok(())
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn test_linux_landlock(&self) -> Result<()> {
         // Get kernel version
         let kernel_version = std::fs::read_to_string("/proc/version").ok().and_then(|s| {
@@ -449,7 +449,7 @@ impl SetupRunner {
 // ABI probing is now handled by the library's detect_abi().
 // Only network rule verification remains here as it tests actual rule addition.
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn verify_landlock_network_rule_support(abi: landlock::ABI) -> Result<bool> {
     use landlock::{
         Access, AccessNet, CompatLevel, Compatible, NetPort, Ruleset, RulesetAttr,
@@ -577,14 +577,14 @@ mod tests {
         assert_eq!(profile.meta.name, "example-agent");
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_library_detect_abi_returns_result() {
         // Verify the library detection works (or returns an error without panicking)
         let _ = nono::Sandbox::detect_abi();
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_detected_abi_has_network_for_v4_plus() {
         let detected = nono::DetectedAbi::new(landlock::ABI::V4);

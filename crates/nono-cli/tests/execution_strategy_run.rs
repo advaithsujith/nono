@@ -14,7 +14,7 @@
 use nono_test_support::{Argv, Completed, NonoTest, Profile, Sandboxed, Sandboxing, nono_test};
 use std::fs;
 use std::net::TcpListener;
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,7 +43,7 @@ fn workspace_only_profile(t: &NonoTest, name: &str) -> Profile {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn cli_auto_block_net_uses_static_seccomp_baseline() {
     if !python3_available() {
         eprintln!("skipping: python3 unavailable");
@@ -72,7 +72,7 @@ print('IO_URING', result, ctypes.get_errno())";
         .assert_stdout_contains("IO_URING -1 1");
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn cc_available() -> bool {
     Command::new("cc")
         .arg("--version")
@@ -82,7 +82,7 @@ fn cc_available() -> bool {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn direct_denies_path_outside_grant() {
     let t = nono_test!("direct-deny");
     let profile = workspace_only_profile(&t, "direct-deny");
@@ -118,7 +118,7 @@ fn direct_denies_path_outside_grant_macos() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn deny_outside_grant_produces_diagnostic_footer() {
     let t = nono_test!("deny-diag");
 
@@ -136,7 +136,7 @@ fn deny_outside_grant_produces_diagnostic_footer() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn supervised_denies_path_outside_grant() {
     let t = nono_test!("supervised-deny");
     let profile = workspace_only_profile(&t, "supervised-deny");
@@ -150,7 +150,7 @@ fn supervised_denies_path_outside_grant() {
 }
 
 /// Read one HTTP request (headers and `Content-Length` body) from `stream`.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn read_http_request(stream: &mut std::net::TcpStream) -> String {
     use std::io::Read;
     let mut data = Vec::new();
@@ -188,7 +188,7 @@ fn read_http_request(stream: &mut std::net::TcpStream) -> String {
 /// stalled every trapped open, the file would never appear and the webhook
 /// would give up waiting.
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn pending_webhook_approval_does_not_stall_other_opens() {
     use std::io::Write;
     use std::time::{Duration, Instant};
@@ -353,7 +353,7 @@ fn network_block_denies_outbound_tcp() {
 /// The session process receives a broker nonce rather than the real credential
 /// value (broker isolation preserved).
 #[test]
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(linux_android, target_os = "macos"))]
 fn env_credentials_with_command_policies_non_shim_entry_succeeds() {
     let t = nono_test!("env-creds-cmd-policies");
 
@@ -390,7 +390,7 @@ fn env_credentials_with_command_policies_non_shim_entry_succeeds() {
 /// A script written into a writable grant-dir (cwd) must still execute under
 /// an active `command_policies` execute gate on the session sandbox.
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn command_policies_allows_script_exec_in_writable_grant_dir() {
     let t = nono_test!("cmd-policies-script-exec");
 
@@ -411,7 +411,7 @@ fn command_policies_allows_script_exec_in_writable_grant_dir() {
 
 /// Nix-style wrapper with a package-specific interpreter.
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn command_policies_allows_immutable_store_shebang_wrapper() {
     let t = nono_test!("cmd-policies-store-wrapper");
     let store_dir = t.root().join("nix-store-like");
@@ -473,7 +473,7 @@ fn command_policies_allows_immutable_store_shebang_wrapper() {
 /// Same as above but for a binary compiled at runtime, so it wasn't on disk
 /// when the session sandbox execute gate was set up.
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn command_policies_allows_compiled_binary_exec_in_writable_grant_dir() {
     if !cc_available() {
         eprintln!("skipping: cc not available");
@@ -512,7 +512,7 @@ fn command_policies_allows_compiled_binary_exec_in_writable_grant_dir() {
 /// Same-FS rename from a child directory to its parent must succeed under
 /// `command_policies`. The session sandbox execute gate must grant Landlock Refer (#1689).
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn command_policies_allows_same_fs_rename_from_child_dir() {
     let t = nono_test!("cmd-policies-refer-rename");
     let profile = command_policies_profile(&t, "cmd-policies-refer-rename");
@@ -533,7 +533,7 @@ echo rename succeeded";
 }
 
 /// Workspace-only profile with an active `command_policies` execute gate on the session sandbox.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn command_policies_profile(t: &NonoTest, name: &str) -> Profile {
     t.write_profile(
         name,

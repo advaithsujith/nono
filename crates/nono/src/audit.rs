@@ -517,7 +517,7 @@ impl AuditRecorder {
     }
 
     /// Record sandbox runtime metadata.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     pub fn record_sandbox_runtime_event(&mut self, event: SandboxRuntimeAuditEvent) -> Result<()> {
         let mediation_active = event.tool_sandbox_active;
         self.append_event(AuditEventPayload::SandboxRuntime { event })?;
@@ -536,7 +536,7 @@ impl AuditRecorder {
     /// append refuses one command but leaves the session alive to finalize, so
     /// folding first would commit a `session.json` rollup claiming events the
     /// log does not hold.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(linux_android), allow(dead_code))]
     pub fn record_command_policy_event(
         &mut self,
         event: CommandPolicyAuditEvent,

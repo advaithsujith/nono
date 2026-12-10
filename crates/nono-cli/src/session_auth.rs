@@ -153,13 +153,13 @@ fn walk_ancestry_until(
     Err(denied())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn inspect(pid: u32) -> Result<Process> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).map_err(|_| denied())?;
     parse_stat(pid, &stat).ok_or_else(denied)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn parse_stat(pid: u32, stat: &str) -> Option<Process> {
     // comm is parenthesized and can itself contain spaces and parentheses.
     let (_, fields) = stat.rsplit_once(") ")?;
@@ -199,14 +199,21 @@ fn inspect(pid: u32) -> Result<Process> {
     })
 }
 
+/// The libc crate does not export `SO_PEERPIDFD` for Android; the kernel
+/// value (asm-generic socket.h) is the same as on Linux.
+#[cfg(target_os = "android")]
+const SO_PEERPIDFD: libc::c_int = 77;
 #[cfg(target_os = "linux")]
+const SO_PEERPIDFD: libc::c_int = libc::SO_PEERPIDFD;
+
+#[cfg(linux_android)]
 struct PeerLifetime(std::os::fd::OwnedFd);
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 impl PeerLifetime {
     fn new(socket: RawFd) -> Result<Self> {
         use std::os::fd::{FromRawFd, OwnedFd};
-        let [fd] = socket_option(socket, libc::SOL_SOCKET, libc::SO_PEERPIDFD).map_err(|err| {
+        let [fd] = socket_option(socket, libc::SOL_SOCKET, SO_PEERPIDFD).map_err(|err| {
             NonoError::SandboxInit(format!(
                 "cannot authenticate socket peer lifetime (SO_PEERPIDFD requires Linux 6.5+): {err}"
             ))
@@ -524,7 +531,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn parses_stat_with_parentheses_in_comm() {
         let stat = format!("42 (a ) (b) S 12 {}987 0", "0 ".repeat(17));

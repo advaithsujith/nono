@@ -674,7 +674,7 @@ async fn unix_webhook_missing_or_dead_socket_denies() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 #[test]
 fn unix_webhook_full_listener_queue_does_not_block_connect() {
     use socket2::{Domain, SockAddr, Socket, Type};

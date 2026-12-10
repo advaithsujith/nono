@@ -6,7 +6,7 @@
 #   make check        Run clippy and format check
 #   make build-release Build release binaries
 
-.PHONY: all build build-lib build-cli build-ffi build-release build-release-lib build-release-cli build-arm64 test test-workspace test-lib test-cli test-ffi test-doc test-one test-repeat test-spiffe check clippy clippy-fix fmt fmt-check roadmap roadmap-check clean install run run-setup run-dry watch watch-test doc doc-lib audit lint-docs ci help
+.PHONY: all build build-lib build-cli build-ffi build-release build-release-lib build-release-cli build-arm64 build-android test test-workspace test-lib test-cli test-ffi test-doc test-one test-repeat test-spiffe test-android check clippy clippy-fix fmt fmt-check roadmap roadmap-check clean install run run-setup run-dry watch watch-test doc doc-lib audit lint-docs ci help
 
 # Keep Rust panic locations available in both local and CI test output. A
 # caller can still override this (for example, RUST_BACKTRACE=full make test).
@@ -43,6 +43,14 @@ build-release-cli:
 # install from git: cargo install cross --git https://github.com/cross-rs/cross
 build-arm64:
 	@cross build --release --target aarch64-unknown-linux-gnu -p nono-cli
+
+# Cross-compilation: Android ARM64 (aarch64-linux-android), alpha.
+# Requires the Android NDK (ANDROID_NDK_HOME) and cargo-ndk:
+#   rustup target add aarch64-linux-android && cargo install cargo-ndk
+# See docs/cli/internals/android.mdx.
+ANDROID_API ?= 30
+build-android:
+	cargo ndk -t arm64-v8a -P $(ANDROID_API) build --release -p nono-cli
 
 # Test targets
 #
@@ -86,6 +94,10 @@ test-repeat:
 
 test-spiffe:
 	bash scripts/spire-test.sh
+
+# Smoke-test the Android build on a connected device or emulator (adb).
+test-android:
+	bash scripts/test-android.sh
 
 # Check targets (lint + format)
 check: clippy fmt-check
@@ -167,6 +179,7 @@ help:
 	@echo "  make build-release-lib Build release library"
 	@echo "  make build-release-cli Build release CLI"
 	@echo "  make build-arm64    Build CLI for Linux ARM64 (cargo on Linux ARM64; cross elsewhere)"
+	@echo "  make build-android  Build CLI for Android ARM64 (alpha; needs Android NDK + cargo-ndk)"
 	@echo ""
 	@echo "Test:"
 	@echo "  make test           Run all tests"
@@ -178,6 +191,7 @@ help:
 	@echo "  make test-one TEST=<name>             Run one exact Rust test with live output"
 	@echo "  make test-repeat TEST=<name> COUNT=N  Repeat one exact Rust test serially"
 	@echo "  make test-spiffe    Run SPIFFE/SPIRE integration tests (downloads SPIRE if needed)"
+	@echo "  make test-android   Smoke-test the Android build on a connected device/emulator (adb)"
 	@echo ""
 	@echo "Check:"
 	@echo "  make check          Run clippy and format check"

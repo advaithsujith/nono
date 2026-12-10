@@ -48,7 +48,7 @@ pub(crate) struct SupervisedRuntimeContext<'a> {
     /// [`crate::approval_runtime::supervised_backend_is_concurrent`].
     pub(crate) concurrent_approvals: bool,
     /// Budget for recording denied network syscalls individually.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     pub(crate) network_denial_audit: crate::profile::NetworkDenialAuditLimits,
     pub(crate) silent: bool,
     /// Credential values resolved for this session, for terminal-recording
@@ -172,7 +172,7 @@ fn create_session_runtime_state(
 /// enforce one (no cgroup v2). Compiled off-Linux (where the branch above uses it)
 /// and under `test` so a Linux host can still pin the variant and message — the
 /// branch can't run there, but the contract shouldn't silently regress.
-#[cfg(any(not(target_os = "linux"), test))]
+#[cfg(any(not(linux_android), test))]
 fn resource_limits_unsupported_platform() -> nono::NonoError {
     nono::NonoError::UnsupportedPlatform(
         "resource limits are only enforced on Linux (cgroup v2) in this build".to_string(),
@@ -200,7 +200,7 @@ const fn exit_code_after_finalization_failure(child_exit_code: i32) -> i32 {
 /// True only for the exit code a whole-sandbox OOM kill produces (128 + SIGKILL =
 /// 137). Gating the memory-cap diagnostic on this keeps a clean exit, an ordinary
 /// crash, or a different signal from borrowing the "out of memory" story.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const fn is_oom_sigkill_exit(exit_code: i32) -> bool {
     exit_code == 128 + nix::libc::SIGKILL
 }
@@ -211,7 +211,7 @@ const fn is_oom_sigkill_exit(exit_code: i32) -> bool {
 /// clean exit (0) means the program recovered, and a signal death means something
 /// *killed* the tree, which the pids cap never does. `128` itself is not a signal
 /// death (e.g. git uses it for fatal errors), so it counts as an ordinary failure.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 const fn is_ordinary_failure_exit(exit_code: i32) -> bool {
     exit_code > 0 && exit_code <= 128
 }
@@ -242,7 +242,7 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
         redaction_policy,
         approval_backend: configured_approval_backend,
         concurrent_approvals,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         network_denial_audit,
         silent,
         secret_registry,
@@ -314,9 +314,9 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
         if let Some(policy) = &session.policy {
             recorder.record_extension_event("platform_policy", policy)?;
         }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(linux_android, target_os = "macos"))]
         if let Some(tool_sandbox_runtime) = config.tool_sandbox_runtime {
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let (platform, landlock_abi, landlock_execute_enforced) = (
                 "linux",
                 Some(tool_sandbox_runtime.landlock_abi_version().to_string()),
@@ -412,25 +412,25 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
             .and_then(|p| p.open_url.as_ref())
             .map(|o| o.allow_launch_services)
             .unwrap_or(false),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         proxy_port: match caps.network_mode() {
             nono::NetworkMode::ProxyOnly { port, .. } => *port,
             _ => 0,
         },
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         proxy_bind_ports: match caps.network_mode() {
             nono::NetworkMode::ProxyOnly { bind_ports, .. } => bind_ports.clone(),
             _ => Vec::new(),
         },
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         proxy_bind_port_ranges: caps.localhost_port_ranges().to_vec(),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         network_denial_audit,
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         unix_socket_allowlist: caps.unix_socket_capabilities(),
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         seccomp_policy: config.seccomp_policy,
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(linux_android, target_os = "macos"))]
         tool_sandbox_runtime: config.tool_sandbox_runtime,
     };
 
@@ -439,7 +439,7 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
     // the run fails closed rather than run the limit unenforced. The child
     // self-attaches (see `resource_procs_fd` below); dropping `cgroup_leaf` tears it
     // down.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let cgroup_leaf = match caps.resource_limits() {
         Some(limits) if !limits.is_empty() => Some(
             // Log the fail-closed path: a requested cap we couldn't set up aborts
@@ -455,7 +455,7 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
 
     // No cgroup enforcement off Linux yet — fail closed rather than run a
     // requested limit unprotected (macOS gets its own backend later).
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     if caps
         .resource_limits()
         .is_some_and(|limits| !limits.is_empty())
@@ -467,9 +467,9 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
     // child inherits it and cages itself before it can fork/exec — closing the
     // post-fork race a parent-side attach would leave open. The leaf (and fd) live
     // to the end of this function.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     let resource_procs_fd = cgroup_leaf.as_ref().map(|leaf| leaf.procs_raw_fd());
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(linux_android))]
     let resource_procs_fd: Option<std::os::fd::RawFd> = None;
 
     let terminal_capture = match session_recording.as_ref() {
@@ -522,7 +522,7 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
         // the leaf's kernel evidence and prints a precise diagnostic, so a resource
         // breach is loud, not silent. Returning `true` means "I explained this exit" and
         // suppresses the generic path-permissions footer; it never changes the exit code.
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         let on_exit_diag_fn = |code: i32| -> bool {
             // Memory path: an OOM kill arrives as a bare SIGKILL (exit 137) with no
             // explanation. Only 137 counts — a crash (139) or SIGTERM (143) must not
@@ -547,9 +547,9 @@ pub(crate) fn execute_supervised_runtime(ctx: SupervisedRuntimeContext<'_>) -> R
             false
         };
         // No leaf, no hook (`None`) — the exact pre-feature path.
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         let on_exit_diag = cgroup_leaf.is_some().then_some(on_exit_diag_fn);
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(linux_android))]
         let on_exit_diag: Option<fn(i32) -> bool> = None;
 
         exec_strategy::execute_supervised(
@@ -652,7 +652,7 @@ mod tests {
     /// of the gate — a watchdog-timeout SIGKILL, also 137, suppressed via
     /// !killed_by_timeout — lives in exec_strategy and is covered by review.)
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn only_exit_137_is_treated_as_an_oom_kill() {
         use super::is_oom_sigkill_exit;
         assert!(is_oom_sigkill_exit(137), "128 + SIGKILL(9) = 137");
@@ -676,7 +676,7 @@ mod tests {
     /// tree was killed (which the pids cap never does). `128` counts as ordinary (git
     /// uses it for fatal errors); `> 128` is a signal death.
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     fn only_an_ordinary_failure_exit_is_blamed_on_the_pids_cap() {
         use super::is_ordinary_failure_exit;
         assert!(

@@ -101,6 +101,7 @@ See the [Development Guide](/cli/development/index) for instructions on building
 | Linux (kernel 5.13+) | Landlock LSM | Supported |
 | macOS | Seatbelt (sandbox_init) | Supported |
 | Windows (WSL2) | Landlock LSM (via WSL2 kernel) | Supported ([84% feature coverage](/cli/internals/wsl2-feature-matrix)) |
+| Android (arm64) | Landlock LSM (kernel must enable it) | Alpha ([details](/cli/internals/android)) |
 | Windows (native) | - | Not supported |
 
 ### WSL2
@@ -108,3 +109,7 @@ See the [Development Guide](/cli/development/index) for instructions on building
 nono runs inside [WSL2](https://learn.microsoft.com/en-us/windows/wsl/) using the same Landlock enforcement as native Linux. The WSL2 kernel (6.6) ships with `CONFIG_SECURITY_LANDLOCK=y` enabled by default. Install nono inside your WSL2 distribution using any of the Linux methods above.
 
 See [WSL2 Support](/cli/internals/wsl2) for the full compatibility details and known limitations.
+
+### Android
+
+nono builds as a native Android binary and uses the same Landlock enforcement as Linux. The device kernel must be built with `CONFIG_SECURITY_LANDLOCK=y`, and early Android 16 kernels are not. See [Android Support](/cli/internals/android) for build steps, kernel requirements and known limitations.

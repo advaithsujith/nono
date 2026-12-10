@@ -1821,7 +1821,7 @@ impl CapabilitySet {
         // Only used on Linux, where we dedup by `resolved`: when merging
         // duplicates for the same resolved path, we may still carry over a
         // symlink-based `original` for diagnostics, logging, and struct semantics.
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         let mut original_updates: Vec<(usize, PathBuf)> = Vec::new();
         // Deferred access upgrades: (target_index, new_access) for Read+Write merges
         let mut access_upgrades: Vec<(usize, AccessMode)> = Vec::new();
@@ -1830,7 +1830,7 @@ impl CapabilitySet {
             // Platform-specific dedup key (see comment above).
             #[cfg(target_os = "macos")]
             let key = (cap.original.clone(), cap.is_file);
-            #[cfg(target_os = "linux")]
+            #[cfg(linux_android)]
             let key = (cap.resolved.clone(), cap.is_file);
 
             if let Some(&existing_idx) = seen.get(&key) {
@@ -1872,7 +1872,7 @@ impl CapabilitySet {
                     // to /proc/{pid}/fd/N — inheriting such an original would
                     // cause a direct entry (e.g. /dev/null) to be misdirected
                     // to a PTY slave inode when the remap runs in the child.
-                    #[cfg(target_os = "linux")]
+                    #[cfg(linux_android)]
                     if cap.original == cap.resolved
                         && existing.original != existing.resolved
                         && !is_procfs_remap_original(&existing.original)
@@ -1890,7 +1890,7 @@ impl CapabilitySet {
                     // the four /dev aliases that remap_procfs_self_references()
                     // rewrites to /proc/{pid}/fd/N — see the keep_new branch
                     // above for the rationale.
-                    #[cfg(target_os = "linux")]
+                    #[cfg(linux_android)]
                     if existing.original == existing.resolved
                         && cap.original != cap.resolved
                         && !is_procfs_remap_original(&cap.original)
@@ -1909,7 +1909,7 @@ impl CapabilitySet {
         }
 
         // Apply deferred symlink original updates (Linux only)
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         for (idx, original) in original_updates {
             self.fs[idx].original = original;
         }
@@ -2108,7 +2108,7 @@ impl CapabilitySet {
 /// Implemented by delegating to [`rewrite_procfs_self_reference`] so the two
 /// functions are always in sync: any path added to the rewriter is
 /// automatically covered here without a separate update.
-#[cfg(target_os = "linux")]
+#[cfg(linux_android)]
 fn is_procfs_remap_original(path: &Path) -> bool {
     rewrite_procfs_self_reference(path, 0, None).is_some()
 }
@@ -2244,7 +2244,7 @@ mod procfs_remap_tests {
     /// With the fix, the guard in `deduplicate()` prevents a `/dev/stdin`
     /// original from being inherited, so `original` stays `/dev/null` and
     /// `remap_procfs_self_references()` leaves `resolved` unchanged.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn remap_preserves_dev_null_when_deduped_with_dev_stdin() {
         let dev_null = PathBuf::from("/dev/null");
@@ -2547,7 +2547,7 @@ mod tests {
 
         // Linux: dedup keys on `resolved`, so a symlink entry and its direct
         // counterpart collapse to one entry.  User-intent wins.
-        #[cfg(target_os = "linux")]
+        #[cfg(linux_android)]
         {
             let symlink_path = PathBuf::from("/symlink/path");
             let real_path = PathBuf::from("/real/path");
@@ -2635,7 +2635,7 @@ mod tests {
     /// Exercises the `original_updates` branch:
     ///   `existing.original == existing.resolved && cap.original != cap.resolved`
     /// (keep_new = false path — existing wins, discarded entry is the symlink).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_deduplicate_linux_surviving_direct_entry_inherits_symlink_original() {
         let symlink_path = PathBuf::from("/symlink/path");
@@ -2680,7 +2680,7 @@ mod tests {
     /// incoming direct User entry.  Exercises the `original_updates` branch:
     ///   `cap.original == cap.resolved && existing.original != existing.resolved`
     /// (keep_new = true path — new direct entry wins, discarded entry is the symlink).
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_deduplicate_linux_incoming_direct_entry_inherits_symlink_original_from_existing() {
         let symlink_path = PathBuf::from("/symlink/path");
@@ -2824,7 +2824,7 @@ mod tests {
     /// On macOS both entries would survive (Seatbelt needs literal-path rules
     /// for each symlink), but on Linux Landlock unions all rules for the same
     /// resolved path, so we must dedup by `resolved` to uphold the policy.
-    #[cfg(target_os = "linux")]
+    #[cfg(linux_android)]
     #[test]
     fn test_deduplicate_linux_two_symlinks_same_resolved_user_intent_wins() {
         let link1 = PathBuf::from("/link1");
